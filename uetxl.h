@@ -10,7 +10,7 @@
 #include <string.h>
 
 // ============================================================================================================================
-// DEFINE
+// MACRO
 typedef int8_t i8;
 typedef int16_t i16;
 typedef int32_t i32;
@@ -30,7 +30,7 @@ typedef uintptr_t uptr;
 typedef intptr_t iptr;
 
 // ============================================================================================================================
-// STRUCTS
+// DEFINE
 
 // Algorithm
 typedef struct {
@@ -39,81 +39,113 @@ typedef struct {
     usize offset;
 } Arena;
 
-// Course
+// Alias
+typedef i32 CourseDefIdx;
+typedef i32 RoomDefIdx;
+typedef i32 TeacherDefIdx;
+typedef i32 MajorDefIdx;
+typedef i32 LectureIdx;
+
+// System
 typedef struct {
     i32 id;
     char code[16];
-    i32 flag;
-} Course;
-
-typedef i32 CourseIdx;
+    u32 flags;
+} CourseDef;
 
 typedef struct {
-    Course *buf;
-    i32 len, cap;
-} CourseList;
+    i32 id;
+    char code[16];
+    i32 type;
+    i32 cap;
+    u32 flags;
+} RoomDef;
 
-// Lecture
 typedef struct {
-    CourseIdx course_idx;
+    i32 id;
+    char name[64];
+} TeacherDef;
+
+typedef struct {
+    i32 id;
+    char code[16];
+} MajorDef;
+
+typedef struct {
+    int _placeholder;
 } Lecture;
-
-// Teacher
-typedef struct {
-    int _placeholder;
-} Teacher;
-
-// Cohort
-typedef struct {
-    int _placeholder;
-} Cohort;
 
 // UETXL
 typedef struct {
     i32 course_num;
-} UETXLDesc;
+    i32 room_num;
+    i32 teacher_num;
+    i32 major_num;
+} UETXL_Desc;
 
 // ============================================================================================================================
 // FUNCTIONS
-static void uetxl_init(UETXLDesc desc);
+static void uetxl_init(UETXL_Desc desc);
 
 // ============================================================================================================================
 // IMPLEMENTATION
-// #define UETXL_IMPLEMENTATION // FIXME
+#define UETXL_IMPLEMENTATION // FIXME
 #ifdef UETXL_IMPLEMENTATION
 
 // ============================================================================================================================
 // GLOBAL STATE
-static Arena uetxl_arena = {0};
+static Arena arena = {0};
 
-static CourseList uetxl_course_list = {0};
+typedef struct {
+    CourseDef *buf;
+    i32 len, cap;
+} CourseDefList;
+static CourseDefList course_def_list = {0};
+
+typedef struct {
+    RoomDef *buf;
+    i32 len, cap;
+} RoomDefList;
+static RoomDefList room_def_list = {0};
+
+typedef struct {
+    TeacherDef *buf;
+    i32 len, cap;
+} TeacherDefList;
+static TeacherDefList teacher_def_list = {0};
+
+typedef struct {
+    MajorDef *buf;
+    i32 len, cap;
+} MajorDefList;
+static MajorDefList major_def_list = {0};
 
 // ============================================================================================================================
 // ALGORITHM
-static usize uetxl_align_up(usize offset, usize align) {
+static usize align_up(usize offset, usize align) {
     usize mod = offset & (align - 1);
     if (mod != 0) { offset += (align - mod); }
     return offset;
 }
 
-static void uetxl_arena_init(Arena *a, usize cap) {
+static void arena_init(Arena *a, usize cap) {
     a->buf = malloc(cap);
     memset(a->buf, 0, cap);
     a->cap = cap;
     a->offset = 0;
 }
 
-static void uetxl_arena_destroy(Arena *a) {
+static void arena_destroy(Arena *a) {
     free(a->buf);
     a->buf = NULL;
     a->cap = a->offset = 0;
 }
 
-static void *uetxl_arena_alloc_aligned(Arena *a, usize size, usize align) {
+static void *arena_alloc_aligned(Arena *a, usize size, usize align) {
     assert(size != 0);
     assert(align != 0 && (align & (align - 1)) == 0);
 
-    usize offset = uetxl_align_up(a->offset, align);
+    usize offset = align_up(a->offset, align);
     if (offset + size > a->cap) {
         assert(false);
         return NULL;
@@ -125,38 +157,70 @@ static void *uetxl_arena_alloc_aligned(Arena *a, usize size, usize align) {
     return ptr;
 }
 
-static void *uetxl_arena_alloc(Arena *a, usize size) {
-    return uetxl_arena_alloc_aligned(a, size, alignof(max_align_t));
+static void *arena_alloc(Arena *a, usize size) {
+    return arena_alloc_aligned(a, size, alignof(max_align_t));
 }
 
 // ============================================================================================================================
-// COURSE
-static void uetxl_course_list_init(i32 cap) {
-    uetxl_course_list.buf = (Course *)uetxl_arena_alloc(&uetxl_arena, cap * sizeof(Course));
-    uetxl_course_list.len = 0;
-    uetxl_course_list.cap = cap;
+// DEF
+static void course_def_add(CourseDef course_def) {
+    assert(course_def_list.len < course_def_list.cap);
+    course_def_list.buf[course_def_list.len++] = course_def;
 }
 
-static void uetxl_course_add(Course course) {
-    assert(uetxl_course_list.len < uetxl_course_list.cap);
-    uetxl_course_list.buf[uetxl_course_list.len++] = course;
+static void room_def_add(RoomDef room_def) {
+    assert(room_def_list.len < room_def_list.cap);
+    room_def_list.buf[room_def_list.len++] = room_def;
+}
+
+static void teacher_def_add(TeacherDef teacher_def) {
+    assert(teacher_def_list.len < teacher_def_list.cap);
+    teacher_def_list.buf[teacher_def_list.len++] = teacher_def;
+}
+
+static void major_def_add(MajorDef major_def) {
+    assert(major_def_list.len < major_def_list.cap);
+    major_def_list.buf[major_def_list.len++] = major_def;
 }
 
 // ============================================================================================================================
 // UETXL
-static void uetxl_init(UETXLDesc desc) {
+static void uetxl_init(UETXL_Desc desc) {
     // alloc all the memory needed for the whole system
     usize total_size = 0;
 
-    total_size = uetxl_align_up(total_size, alignof(max_align_t));
-    total_size += desc.course_num * sizeof(Course);
+    total_size = align_up(total_size, alignof(max_align_t));
+    total_size += desc.course_num * sizeof(CourseDef);
 
-    total_size = uetxl_align_up(total_size, alignof(max_align_t));
+    total_size = align_up(total_size, alignof(max_align_t));
+    total_size += desc.room_num * sizeof(RoomDef);
 
-    uetxl_arena_init(&uetxl_arena, total_size);
+    total_size = align_up(total_size, alignof(max_align_t));
+    total_size += desc.teacher_num * sizeof(TeacherDef);
+
+    total_size = align_up(total_size, alignof(max_align_t));
+    total_size += desc.major_num * sizeof(MajorDef);
+
+    total_size = align_up(total_size, alignof(max_align_t));
+
+    arena_init(&arena, total_size);
 
     // systems
-    uetxl_course_list_init(desc.course_num);
+    course_def_list.buf = (CourseDef *)arena_alloc(&arena, desc.course_num * sizeof(CourseDef));
+    course_def_list.len = 0;
+    course_def_list.cap = desc.course_num;
+
+    room_def_list.buf = (RoomDef *)arena_alloc(&arena, desc.room_num * sizeof(RoomDef));
+    room_def_list.len = 0;
+    room_def_list.cap = desc.room_num;
+
+    teacher_def_list.buf = (TeacherDef *)arena_alloc(&arena, desc.teacher_num * sizeof(TeacherDef));
+    teacher_def_list.len = 0;
+    teacher_def_list.cap = desc.teacher_num;
+
+    major_def_list.buf = (MajorDef *)arena_alloc(&arena, desc.major_num * sizeof(MajorDef));
+    major_def_list.len = 0;
+    major_def_list.cap = desc.major_num;
 }
 
 #endif
