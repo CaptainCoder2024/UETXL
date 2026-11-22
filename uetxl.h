@@ -66,7 +66,7 @@ typedef struct {
 
     i32 max_slot_per_day;
 
-    i32 id;
+    i64 id;
     char name[64];
 } TeacherDef;
 
@@ -74,7 +74,7 @@ typedef struct {
     ROOM_TYPE type;
     i32 student_cap;
 
-    i32 id;
+    i64 id;
     char name[16];
 } RoomDef;
 
@@ -88,7 +88,7 @@ typedef struct {
     i32 lecture_num;
     i32 student_num;
 
-    i32 id;
+    i64 id;
     char name[16];
 } CourseDef;
 
@@ -98,7 +98,7 @@ typedef struct {
     i32 course_num;
     i32 student_num;
 
-    i32 id;
+    i64 id;
     char name[16];
 
     CourseDefIdx *course_list; // do not set this during initialization
