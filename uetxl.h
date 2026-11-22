@@ -46,19 +46,26 @@ typedef i32 TeacherDefIdx;
 typedef i32 MajorDefIdx;
 typedef i32 LectureIdx;
 
-// System
+// Enum
+typedef enum {
+    ROOM_TYPE_NORMAL,
+    ROOM_TYPE_LAB,
+    ROOM_TYPE_FIELD
+} ROOM_TYPE;
+
+// Def
 typedef struct {
     i32 id;
     char code[16];
-    u32 flags;
+    ROOM_TYPE require_room_type;
+    i32 lecture_num;
 } CourseDef;
 
 typedef struct {
     i32 id;
     char code[16];
-    i32 type;
-    i32 cap;
-    u32 flags;
+    ROOM_TYPE type;
+    i32 student_cap;
 } RoomDef;
 
 typedef struct {
@@ -69,11 +76,9 @@ typedef struct {
 typedef struct {
     i32 id;
     char code[16];
+    i32 course_num;
+    CourseDefIdx *course_idx_list_buf; // don't set this when init
 } MajorDef;
-
-typedef struct {
-    int _placeholder;
-} Lecture;
 
 // UETXL
 typedef struct {
@@ -120,6 +125,12 @@ typedef struct {
 } MajorDefList;
 static MajorDefList major_def_list = {0};
 
+typedef struct {
+    CourseDefIdx *buf;
+    i32 len, cap;
+} MajorCourseIdxStorage;
+static MajorCourseIdxStorage major_course_idx_storage = {0};
+
 // ============================================================================================================================
 // ALGORITHM
 static usize align_up(usize offset, usize align) {
@@ -163,24 +174,50 @@ static void *arena_alloc(Arena *a, usize size) {
 
 // ============================================================================================================================
 // DEF
-static void course_def_add(CourseDef course_def) {
+static CourseDefIdx course_def_add(CourseDef course_def) {
     assert(course_def_list.len < course_def_list.cap);
-    course_def_list.buf[course_def_list.len++] = course_def;
+    // assert(course_def.lecture_num < lecture_num); // TODO
+    CourseDefIdx idx = course_def_list.len++;
+    course_def_list.buf[idx] = course_def;
+    return idx;
 }
 
-static void room_def_add(RoomDef room_def) {
+static RoomDefIdx room_def_add(RoomDef room_def) {
     assert(room_def_list.len < room_def_list.cap);
-    room_def_list.buf[room_def_list.len++] = room_def;
+    // assert(course_def.student_num < student_num); // TODO
+    RoomDefIdx idx = room_def_list.len++;
+    room_def_list.buf[idx] = room_def;
+    return idx;
 }
 
-static void teacher_def_add(TeacherDef teacher_def) {
+static TeacherDefIdx teacher_def_add(TeacherDef teacher_def) {
     assert(teacher_def_list.len < teacher_def_list.cap);
-    teacher_def_list.buf[teacher_def_list.len++] = teacher_def;
+    TeacherDefIdx idx = teacher_def_list.len++;
+    teacher_def_list.buf[idx] = teacher_def;
+    return idx;
 }
 
-static void major_def_add(MajorDef major_def) {
+static MajorDefIdx major_def_add(MajorDef major_def) {
     assert(major_def_list.len < major_def_list.cap);
-    major_def_list.buf[major_def_list.len++] = major_def;
+    assert(major_def.course_num <= course_def_list.cap);
+    assert(major_def.course_num > 0);
+
+    MajorDefIdx idx = major_def_list.len++;
+    MajorDef *major_def_ptr = &major_def_list.buf[idx];
+    *major_def_ptr = major_def;
+    major_def_ptr->course_idx_list_buf = &major_course_idx_storage.buf[major_course_idx_storage.len];
+    major_course_idx_storage.len += major_def.course_num;
+    return idx;
+}
+
+static void major_def_set_course_list(MajorDefIdx idx, CourseDefIdx *course_list_buf) {
+    assert(course_list_buf != NULL);
+
+    MajorDef major_def = major_def_list.buf[idx];
+    assert(major_def.course_num <= course_def_list.cap);
+    assert(major_def.course_num > 0);
+
+    memcpy(major_def.course_idx_list_buf, course_list_buf, major_def.course_num * sizeof(CourseDefIdx));
 }
 
 // ============================================================================================================================
@@ -202,6 +239,9 @@ static void uetxl_init(UETXL_Desc desc) {
     total_size += desc.major_num * sizeof(MajorDef);
 
     total_size = align_up(total_size, alignof(max_align_t));
+    total_size += desc.major_num * desc.course_num * sizeof(CourseDefIdx);
+
+    total_size = align_up(total_size, alignof(max_align_t));
 
     arena_init(&arena, total_size);
 
@@ -221,6 +261,10 @@ static void uetxl_init(UETXL_Desc desc) {
     major_def_list.buf = (MajorDef *)arena_alloc(&arena, desc.major_num * sizeof(MajorDef));
     major_def_list.len = 0;
     major_def_list.cap = desc.major_num;
+
+    major_course_idx_storage.buf = (CourseDefIdx *)arena_alloc(&arena, desc.major_num * desc.course_num * sizeof(CourseDefIdx));
+    major_course_idx_storage.len = 0;
+    major_course_idx_storage.cap = desc.major_num * desc.course_num;
 }
 
 #endif
