@@ -2,386 +2,405 @@
 #define UETXL_H
 
 #include <assert.h>
-#include <stdalign.h>
-#include <stdbool.h>
 #include <stddef.h>
-#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
-// ============================================================================================================================
-// MACROS
-typedef int8_t i8;
-typedef int16_t i16;
-typedef int32_t i32;
-typedef int64_t i64;
+/* MACRO *********************************************************/
+typedef unsigned long ulong;
+typedef unsigned int uint;
 
-typedef uint8_t u8;
-typedef uint16_t u16;
-typedef uint32_t u32;
-typedef uint64_t u64;
+#define UETXL_MAX_ALIGN 8
 
-typedef float f32;
-typedef double f64;
+/* STRUCTURES ****************************************************/
 
-typedef size_t usize;
-typedef ptrdiff_t isize;
-typedef uintptr_t uptr;
-typedef intptr_t iptr;
-
-// ============================================================================================================================
-// DEFINES
-
-// Algorithm
+/* Algorithm */
 typedef struct {
-    void *buf;
-    usize cap;
-    usize offset;
-} Arena;
+    void    *buf;
+    size_t  cap;
+    size_t  offset;
+    } Arena;
 
-// Aliases
-typedef i32 TeacherDefIdx;
-typedef i32 RoomDefIdx;
-typedef i32 CourseDefIdx;
-typedef i32 CohortDefIdx;
-typedef i32 LectureIdx;
-
-// Enums
+/* Enums */
 typedef enum {
-    ROOM_TYPE_NORMAL = 0,
-    ROOM_TYPE_LAB,
+    ROOM_TYPE_NORMAL = 0    ,
+    ROOM_TYPE_LAB           ,
     ROOM_TYPE_FIELD
-} ROOM_TYPE;
+    } ROOM_TYPE;
 
 typedef enum {
-    COURSE_FLAG_NORMAL = 0,
-    COURSE_FLAG_ELECTIVE,
-    COURSE_FLAG_IMPORTANT,
-    COURSE_FLAG_HIGHFAIL,
-} COURSE_FLAG;
+    COURSE_FLAG_NORMAL = 0  ,
+    COURSE_FLAG_ELECTIVE    ,
+    COURSE_FLAG_IMPORTANT   ,
+    COURSE_FLAG_HIGHFAIL
+    } COURSE_FLAG;
 
-// Definitions
+/* Defs */
 typedef struct {
-    u64 unavailable_mask;
+    long    id;
+    char    name[64];
 
-    i32 max_slot_per_day;
-
-    i64 id;
-    char name[64];
-} TeacherDef;
-
-typedef struct {
-    ROOM_TYPE type;
-    i32 student_cap;
-
-    i64 id;
-    char name[16];
-} RoomDef;
+    ulong   unavailable_mask;
+    int     max_slot_per_day;
+    } TeacherDef;
 
 typedef struct {
-    TeacherDefIdx teacher_idx;
-    ROOM_TYPE required_room_type;
-    u64 unavailable_mask;
+    long        id;
+    char        name[64];
 
-    i32 idx_in_group;
-    u32 flags;
-    i32 lecture_num;
-    i32 student_num;
-
-    i64 id;
-    char name[16];
-} CourseDef;
+    ROOM_TYPE   type;
+    int         student_cap;
+    } RoomDef;
 
 typedef struct {
-    u64 unavailable_mask;
+    long        id;
+    char        name[64];
 
-    i32 course_num;
-    i32 student_num;
+    int         teacher_idx;
+    ROOM_TYPE   required_room_type;
+    long        unavailable_mask;
 
-    i64 id;
-    char name[16];
-
-    CourseDefIdx *course_list; // do not set this during initialization
-} CohortDef;
-
-typedef struct {
-    CourseDefIdx course_idx;
-    RoomDefIdx room_idx;
-    i32 slot_idx;
-} TimetableEntry;
+    int         idx_in_course_group;
+    long        flags;
+    int         lecture_num;
+    int         student_num;
+    } CourseDef;
 
 typedef struct {
-    TimetableEntry *list;
-    i32 len;
-} Timetable;
+    long    id;
+    char    name[64];
 
-// UETXL
+    long    unavailable_mask;
+
+    int     course_num;
+    int     student_num;
+
+    int     *course_idx_list; /* do not set this during initialization */
+    } CohortDef;
+
 typedef struct {
-    i32 teacher_num;
-    i32 room_num;
-    i32 course_num;
-    i32 cohort_num;
+    int     course_idx;
+    int     room_idx;
+    int     slot_idx;
+    } TimetableEntry;
 
-    i32 slot_per_day;
-    i32 day_num;
-} UETXL_Desc;
+typedef struct {
+    TimetableEntry  *list;
+    int             len;
+    } Timetable;
 
-// ============================================================================================================================
-// FUNCTIONS
-static void uetxl_init(UETXL_Desc desc);
-static void uetxl_destroy();
-static void uetxl_solve();
-static Timetable uetxl_get_timetable();
+typedef struct {
+    int     teacher_num;
+    int     room_num;
+    int     course_num;
+    int     cohort_num;
 
-static TeacherDefIdx uetxl_teacher_add(TeacherDef teacher_def);
-static RoomDefIdx uetxl_room_add(RoomDef room_def);
-static CourseDefIdx uetxl_course_add(CourseDef course_def);
-static CohortDefIdx uetxl_cohort_add(CohortDef cohort_def);
+    int     slot_per_day;
+    int     day_num;
+    } UETXL_Desc;
 
-static TeacherDef uetxl_teacher_get(TeacherDefIdx idx);
-static RoomDef uetxl_room_get(RoomDefIdx idx);
-static CourseDef uetxl_course_get(CourseDefIdx idx);
-static CohortDef uetxl_cohort_get(CohortDefIdx idx);
+/* FUNCTION ******************************************************/
+static void         uetxl_init(UETXL_Desc desc);
+static void         uetxl_destroy(void);
+static void         uetxl_solve(void);
+static Timetable    uetxl_get_timetable(void);
 
-static void uetxl_cohort_set_course_list(CohortDefIdx idx, CourseDefIdx *course_list_buf);
+static int  uetxl_teacher_add(TeacherDef teacher_def);
+static int  uetxl_room_add(RoomDef room_def);
+static int  uetxl_course_add(CourseDef course_def);
+static int  uetxl_cohort_add(CohortDef cohort_def);
 
-// helper
-static i32 uetxl_get_slot_day(i32 slot_idx);
-static i32 uetxl_get_slot_idx_in_day(i32 slot_idx);
+static TeacherDef   uetxl_teacher_get(int idx);
+static RoomDef      uetxl_room_get(int idx);
+static CourseDef    uetxl_course_get(int idx);
+static CohortDef    uetxl_cohort_get(int idx);
 
-// ============================================================================================================================
-// IMPLEMENTATION
-#define UETXL_IMPLEMENTATION // FIXME
+static void uetxl_cohort_set_course_list(int idx,
+                                         int *course_list_buf);
+
+/* helper */
+static int  uetxl_get_slot_day(int slot_idx);
+static int  uetxl_get_slot_idx_in_day(int slot_idx);
+
+/* IMPLEMENTATION ************************************************/
+#define UETXL_IMPLEMENTATION /* FIXME */
 #ifdef UETXL_IMPLEMENTATION
 
-// ============================================================================================================================
-// GLOBAL STATE
-static UETXL_Desc uetxl_desc = {0};
-static Arena arena = {0};
-static i32 total_slot_num = 0;
+/* GLOBAL_STATE */
+static UETXL_Desc   uetxl_desc      = {0};
+static Arena        arena           = {0};
+
+static int          total_slot_num  = 0;
 
 typedef struct {
-    TeacherDef *buf;
-    i32 len, cap;
-} TeacherDefList;
+    TeacherDef  *buf;
+    int         len;
+    int         cap;
+    } TeacherDefList;
 static TeacherDefList teacher_def_list = {0};
 
 typedef struct {
-    RoomDef *buf;
-    i32 len, cap;
-} RoomDefList;
+    RoomDef     *buf;
+    int         len;
+    int         cap;
+    } RoomDefList;
 static RoomDefList room_def_list = {0};
 
 typedef struct {
-    CourseDef *buf;
-    i32 len, cap;
-} CourseDefList;
+    CourseDef   *buf;
+    int         len;
+    int         cap;
+    } CourseDefList;
 static CourseDefList course_def_list = {0};
 
 typedef struct {
-    CourseDefIdx *buf;
-    i32 cap;
-} CohortCourseIdxStorage;
-static CohortCourseIdxStorage cohort_course_idx_storage = {0};
+    int         *buf;
+    int         cap;
+    } CohortCourseIdxStore;
+static CohortCourseIdxStore cohort_course_idx_store = {0};
 
 typedef struct {
-    CohortDef *buf;
-    i32 len, cap;
-} CohortDefList;
+    CohortDef   *buf;
+    int         len;
+    int         cap;
+    } CohortDefList;
 static CohortDefList cohort_def_list = {0};
 
 static Timetable uetxl_timetable = {0};
 
-// ============================================================================================================================
-// ALGORITHM
-static usize align_up(usize offset, usize align) {
-    usize mod = offset & (align - 1);
-    if (mod != 0) { offset += (align - mod); }
-    return offset;
-}
+/* ALGORITHM */
+static size_t align_up(size_t offset,
+                       size_t align) {
+    size_t mod = offset & (align - 1);
+    if (mod != 0) {
+        offset += (align - mod);
+        }
 
-static void arena_init(Arena *a, usize cap) {
+    return offset;
+    }
+
+static void arena_init(Arena *a,
+                       size_t cap) {
     a->buf = malloc(cap);
     memset(a->buf, 0, cap);
-    a->cap = cap;
-    a->offset = 0;
-}
+
+    a->cap      = cap;
+    a->offset   = 0;
+    }
 
 static void arena_destroy(Arena *a) {
     free(a->buf);
-    a->buf = NULL;
-    a->cap = a->offset = 0;
-}
+    a->buf      = NULL;
+    a->cap      = 0;
+    a->offset   = 0;
+    }
 
-static void *arena_alloc_aligned(Arena *a, usize size, usize align) {
+static void *arena_alloc_aligned(Arena *a,
+                                 size_t size,
+                                 size_t align) {
+    size_t offset = align_up(a->offset, align);
+
     assert(size != 0);
     assert(align != 0 && (align & (align - 1)) == 0);
 
-    usize offset = align_up(a->offset, align);
     if (offset + size > a->cap) {
-        assert(false);
+        assert(9);
         return NULL;
-    }
+        }
 
     a->offset = offset + size;
 
-    void *ptr = (char *)a->buf + offset;
-    return ptr;
+    return (void *)((char *)a->buf + offset);
+    }
+
+static void *arena_alloc(Arena *a, size_t size) {
+    return arena_alloc_aligned(a,
+                               size,
+                               UETXL_MAX_ALIGN);
 }
 
-static void *arena_alloc(Arena *a, usize size) {
-    return arena_alloc_aligned(a, size, alignof(max_align_t));
-}
+/* DEFINITIONS ***************************************************/
+static int uetxl_teacher_add(TeacherDef teacher_def) {
+    int idx;
 
-// ============================================================================================================================
-// DEFINITIONS
-static TeacherDefIdx uetxl_teacher_add(TeacherDef teacher_def) {
     assert(teacher_def_list.len < teacher_def_list.cap);
-    TeacherDefIdx idx = teacher_def_list.len++;
+
+    idx = teacher_def_list.len++;
     teacher_def_list.buf[idx] = teacher_def;
-    return idx;
-}
 
-static RoomDefIdx uetxl_room_add(RoomDef room_def) {
+    return idx;
+    }
+
+static int uetxl_room_add(RoomDef room_def) {
+    int idx;
+
     assert(room_def_list.len < room_def_list.cap);
-    RoomDefIdx idx = room_def_list.len++;
+
+    idx = room_def_list.len++;
     room_def_list.buf[idx] = room_def;
-    return idx;
-}
 
-static CourseDefIdx uetxl_course_add(CourseDef course_def) {
+    return idx;
+    }
+
+static int uetxl_course_add(CourseDef course_def) {
+    int idx;
+
     assert(course_def_list.len < course_def_list.cap);
-    CourseDefIdx idx = course_def_list.len++;
-    course_def_list.buf[idx] = course_def;
-    return idx;
-}
 
-static CohortDefIdx uetxl_cohort_add(CohortDef cohort_def) {
+    idx = course_def_list.len++;
+    course_def_list.buf[idx] = course_def;
+
+    return idx;
+    }
+
+static int uetxl_cohort_add(CohortDef cohort_def) {
+    int         idx;
+    CohortDef   *cohort_def_ptr;
+
     assert(cohort_def_list.len < cohort_def_list.cap);
     assert(cohort_def.course_num <= course_def_list.cap);
     assert(cohort_def.course_num > 0);
 
-    CohortDefIdx idx = cohort_def_list.len++;
-    CohortDef *cohort_def_ptr = &cohort_def_list.buf[idx];
-    *cohort_def_ptr = cohort_def;
-    cohort_def_ptr->course_list = &cohort_course_idx_storage.buf[idx * course_def_list.cap];
-    return idx;
-}
+    idx             = cohort_def_list.len++;
+    cohort_def_ptr  = &cohort_def_list.buf[idx];
 
-static TeacherDef uetxl_teacher_get(TeacherDefIdx idx) {
+    *cohort_def_ptr                     = cohort_def;
+    cohort_def_ptr->course_idx_list     = &cohort_course_idx_store.buf[idx * course_def_list.cap];
+
+    return idx;
+    }
+
+static TeacherDef uetxl_teacher_get(int idx) {
     assert(idx >= 0 && idx < teacher_def_list.len);
     return teacher_def_list.buf[idx];
-}
+    }
 
-static RoomDef uetxl_room_get(RoomDefIdx idx) {
+static RoomDef uetxl_room_get(int idx) {
     assert(idx >= 0 && idx < room_def_list.len);
     return room_def_list.buf[idx];
-}
+    }
 
-static CourseDef uetxl_course_get(CourseDefIdx idx) {
+static CourseDef uetxl_course_get(int idx) {
     assert(idx >= 0 && idx < course_def_list.len);
     return course_def_list.buf[idx];
-}
+    }
 
-static CohortDef uetxl_cohort_get(CohortDefIdx idx) {
+static CohortDef uetxl_cohort_get(int idx) {
     assert(idx >= 0 && idx < cohort_def_list.len);
     return cohort_def_list.buf[idx];
-}
+    }
 
-static void uetxl_cohort_set_course_list(CohortDefIdx idx, CourseDefIdx *course_list_buf) {
+static void uetxl_cohort_set_course_list(int idx,
+                                         int *course_list_buf) {
+    CohortDef cohort_def;
     assert(course_list_buf != NULL);
 
-    CohortDef cohort_def = cohort_def_list.buf[idx];
+    cohort_def = cohort_def_list.buf[idx];
     assert(cohort_def.course_num <= course_def_list.cap);
     assert(cohort_def.course_num > 0);
 
-    memcpy(cohort_def.course_list, course_list_buf, cohort_def.course_num * sizeof(CourseDefIdx));
-}
+    memcpy(cohort_def.course_idx_list,
+           course_list_buf,
+           cohort_def.course_num * sizeof(int));
+    }
 
-// ============================================================================================================================
-// UETXL
+/* UETXL *********************************************************/
 static void uetxl_init(UETXL_Desc desc) {
-    uetxl_desc = desc;
+    size_t teacher_def_list_size            = desc.teacher_num * sizeof(TeacherDef);
+    size_t room_def_list_size               = desc.room_num * sizeof(RoomDef);
+    size_t course_def_list_size             = desc.course_num * sizeof(CourseDef);
+    size_t cohort_course_idx_store_size     = desc.cohort_num * desc.course_num * sizeof(int);
+    size_t cohort_def_list_size             = desc.cohort_num * sizeof(CohortDef);
+    size_t timetable_size                   = desc.course_num * sizeof(TimetableEntry);
 
-    total_slot_num = desc.slot_per_day * desc.day_num;
+    size_t total_size;
 
-    // Allocate all the memory needed for the entire system
-    usize total_size = 0;
+    uetxl_desc      = desc;
+    total_slot_num  = desc.slot_per_day * desc.day_num;
 
-    // teacher def
-    total_size = align_up(total_size, alignof(max_align_t));
-    total_size += desc.teacher_num * sizeof(TeacherDef);
+    /* Allocate all the memory needed for the entire system */
+    total_size = 0;
 
-    // room def
-    total_size = align_up(total_size, alignof(max_align_t));
-    total_size += desc.room_num * sizeof(RoomDef);
+    /* teacher def */
+    total_size  =   align_up(total_size, UETXL_MAX_ALIGN);
+    total_size  +=  teacher_def_list_size;
 
-    // course def
-    total_size = align_up(total_size, alignof(max_align_t));
-    total_size += desc.course_num * sizeof(CourseDef);
+    /* room def */
+    total_size  =   align_up(total_size, UETXL_MAX_ALIGN);
+    total_size  +=  room_def_list_size;
 
-    // cohort course idx storage
-    total_size = align_up(total_size, alignof(max_align_t));
-    total_size += desc.cohort_num * desc.course_num * sizeof(CourseDefIdx);
+    /* course def */
+    total_size  =   align_up(total_size, UETXL_MAX_ALIGN);
+    total_size  +=  course_def_list_size;
 
-    // cohort def
-    total_size = align_up(total_size, alignof(max_align_t));
-    total_size += desc.cohort_num * sizeof(CohortDef);
+    /* cohort course idx store */
+    total_size  =   align_up(total_size, UETXL_MAX_ALIGN);
+    total_size  +=  cohort_course_idx_store_size;
 
-    // timetable
-    total_size = align_up(total_size, alignof(max_align_t));
-    total_size += desc.course_num * sizeof(TimetableEntry);
+    /* cohort def */
+    total_size  =   align_up(total_size, UETXL_MAX_ALIGN);
+    total_size  +=  cohort_def_list_size;
 
-    //
-    total_size = align_up(total_size, alignof(max_align_t));
+    /* timetable */
+    total_size  =   align_up(total_size, UETXL_MAX_ALIGN);
+    total_size  +=  timetable_size;
+
+    total_size  = align_up(total_size, UETXL_MAX_ALIGN);
 
     arena_init(&arena, total_size);
 
-    // Systems
-    teacher_def_list.buf = (TeacherDef *)arena_alloc(&arena, desc.teacher_num * sizeof(TeacherDef));
-    teacher_def_list.len = 0;
-    teacher_def_list.cap = desc.teacher_num;
+    /* Systems */
+    teacher_def_list.buf    = (TeacherDef *)arena_alloc(&arena, teacher_def_list_size);
+    teacher_def_list.len    = 0;
+    teacher_def_list.cap    = desc.teacher_num;
 
-    room_def_list.buf = (RoomDef *)arena_alloc(&arena, desc.room_num * sizeof(RoomDef));
-    room_def_list.len = 0;
-    room_def_list.cap = desc.room_num;
+    room_def_list.buf       = (RoomDef *)arena_alloc(&arena, room_def_list_size);
+    room_def_list.len       = 0;
+    room_def_list.cap       = desc.room_num;
 
-    cohort_course_idx_storage.buf = (CourseDefIdx *)arena_alloc(&arena, desc.cohort_num * desc.course_num * sizeof(CourseDefIdx));
-    cohort_course_idx_storage.cap = desc.cohort_num * desc.course_num;
+    cohort_course_idx_store.buf   = (int *)arena_alloc(&arena, cohort_course_idx_store_size);
+    cohort_course_idx_store.cap   = desc.cohort_num * desc.course_num;
 
-    course_def_list.buf = (CourseDef *)arena_alloc(&arena, desc.course_num * sizeof(CourseDef));
-    course_def_list.len = 0;
-    course_def_list.cap = desc.course_num;
+    course_def_list.buf     = (CourseDef *)arena_alloc(&arena, course_def_list_size);
+    course_def_list.len     = 0;
+    course_def_list.cap     = desc.course_num;
 
-    cohort_def_list.buf = (CohortDef *)arena_alloc(&arena, desc.cohort_num * sizeof(CohortDef));
-    cohort_def_list.len = 0;
-    cohort_def_list.cap = desc.cohort_num;
+    cohort_def_list.buf     = (CohortDef *)arena_alloc(&arena, cohort_def_list_size);
+    cohort_def_list.len     = 0;
+    cohort_def_list.cap     = desc.cohort_num;
 
-    uetxl_timetable.list = (TimetableEntry *)arena_alloc(&arena, desc.course_num * sizeof(TimetableEntry));
-    uetxl_timetable.len = desc.course_num;
-}
-
-static void uetxl_destroy() {
-    arena_destroy(&arena);
-}
-
-static void uetxl_solve() {
-    // FIXME just test
-    for (i32 i = 0; i < uetxl_timetable.len; i++) {
-        TimetableEntry *entry = &uetxl_timetable.list[i];
-        entry->course_idx = i;
-        entry->room_idx = i % uetxl_desc.room_num;
-        entry->slot_idx = i % total_slot_num;
+    uetxl_timetable.list    = (TimetableEntry *)arena_alloc(&arena, timetable_size);
+    uetxl_timetable.len     = desc.course_num;
     }
-}
 
-static Timetable uetxl_get_timetable() {
+static void uetxl_destroy(void) {
+    arena_destroy(&arena);
+    }
+
+static void uetxl_solve(void) {
+    int i;
+
+    /* FIXME just test */
+    for (i = 0; i < uetxl_timetable.len; i++) {
+        TimetableEntry *entry   = &uetxl_timetable.list[i];
+        entry->course_idx       = i;
+        entry->room_idx         = i % uetxl_desc.room_num;
+        entry->slot_idx         = i % total_slot_num;
+        }
+    }
+
+static Timetable uetxl_get_timetable(void) {
     return uetxl_timetable;
-}
+    }
 
-// helper
-static i32 uetxl_get_slot_day(i32 slot_idx) { return slot_idx / uetxl_desc.slot_per_day; }
-static i32 uetxl_get_slot_idx_in_day(i32 slot_idx) { return slot_idx % uetxl_desc.slot_per_day; }
+/* helper */
+static int uetxl_get_slot_day(int slot_idx) {
+    return slot_idx / uetxl_desc.slot_per_day;
+    }
+
+static int uetxl_get_slot_idx_in_day(int slot_idx) {
+    return slot_idx % uetxl_desc.slot_per_day;
+    }
 
 #endif
 
