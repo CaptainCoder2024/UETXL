@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -37,16 +38,16 @@ typedef struct {
 
 // Enums
 typedef enum {
-    CLASS_TYPE_NORMAL = 0,
-    CLASS_TYPE_LAB,
-    CLASS_TYPE_FIELD,
-    } CLASS_TYPE;
+    ROOM_TYPE_NORMAL    = 1 << 0,
+    ROOM_TYPE_LAB       = 1 << 1,
+    ROOM_TYPE_FIELD     = 1 << 2,
+    } ROOM_TYPE;
 
 typedef enum {
-    COURSE_FLAG_NORMAL = 0,
-    COURSE_FLAG_ELECTIVE,
-    COURSE_FLAG_IMPORTANT,
-    COURSE_FLAG_HIGHFAIL,
+    COURSE_FLAG_NORMAL      = 1 << 0,
+    COURSE_FLAG_ELECTIVE    = 1 << 1,
+    COURSE_FLAG_IMPORTANT   = 1 << 2,
+    COURSE_FLAG_HIGHFAIL    = 1 << 3,
     } COURSE_FLAG;
 
 // Defs
@@ -54,10 +55,10 @@ typedef struct {
     i64         id;
     char        name[64];
 
-    CLASS_TYPE  type;
+    ROOM_TYPE   type;
     i32         student_cap;
     u64         unavailable_period_mask;
-    } ClassDef;
+    } RoomDef;
 
 typedef struct {
     i64     id;
@@ -68,15 +69,15 @@ typedef struct {
     } TeacherDef;
 
 typedef struct {
-    i64         id;
-    char        name[64];
-    i32         lecture_idx;
+    i64     id;
+    char    name[64];
+    i32     lecture_idx;
 
-    i32         teacher_idx;
-    CLASS_TYPE  required_class_type;
-    u64         unavailable_period_mask;
-    u64         flags;
-    i32         student_num;
+    i32     teacher_idx;
+    u64     required_room_mask;
+    u64     unavailable_period_mask;
+    u64     flags;
+    i32     student_num;
 
     // do not set these during initialization
     i32         cohort_idx;
@@ -89,14 +90,14 @@ typedef struct {
     i32     course_num;
     i32     student_num;
 
-     // do not set these during initialization
+    // do not set these during initialization
     i32     *course_list;
     } CohortDef;
 
 typedef struct {
     i32     course_idx;
-    i32     class_idx;
-    i32     period_idx;
+    i32     room_idx;
+    i32     period;
     } TimetableEntry;
 
 typedef struct {
@@ -105,7 +106,7 @@ typedef struct {
     } Timetable;
 
 typedef struct {
-    i32     class_num;
+    i32     room_num;
     i32     teacher_num;
     i32     course_num;
     i32     cohort_num;
@@ -115,16 +116,16 @@ typedef struct {
 
     f32     teacher_same_period_penalty;
     f32     teacher_unavailable_penalty;
-    f32     class_same_period_penalty;
-    f32     class_unavailable_penalty;
-    f32     course_wrong_class_penalty;
+    f32     room_same_period_penalty;
+    f32     room_unavailable_penalty;
+    f32     course_wrong_room_penalty;
     } UETXL_Desc;
 
 #define UETXL_DEFAULT_TEACHER_SAME_PERIOD_PENALTY 1e6
 #define UETXL_DEFAULT_TEACHER_UNAVAILABLE_PENALTY 1e6
-#define UETXL_DEFAULT_CLASS_SAME_PERIOD_PENALTY 1e6
-#define UETXL_DEFAULT_CLASS_UNAVAILABLE_PENALTY 1e6
-#define UETXL_DEFAULT_COURSE_WRONG_CLASS_PENALTY 1e6
+#define UETXL_DEFAULT_ROOM_SAME_PERIOD_PENALTY 1e6
+#define UETXL_DEFAULT_ROOM_UNAVAILABLE_PENALTY 1e6
+#define UETXL_DEFAULT_COURSE_WRONG_ROOM_PENALTY 1e6
 
 // FUNCTION *******************************************************
 static void         uetxl_init(UETXL_Desc desc);
@@ -132,17 +133,17 @@ static void         uetxl_destroy(void);
 static void         uetxl_solve(void);
 static Timetable    uetxl_get_timetable(void);
 
-static i32          uetxl_class_add(ClassDef class_def);
-static i32          uetxl_teacher_add(TeacherDef teacher_def);
-static i32          uetxl_course_add(CourseDef course_def);
-static i32          uetxl_cohort_add(CohortDef cohort_def);
+static i32          uetxl_add_room(RoomDef room_def);
+static i32          uetxl_add_teacher(TeacherDef teacher_def);
+static i32          uetxl_add_course(CourseDef course_def);
+static i32          uetxl_add_cohort(CohortDef cohort_def);
 
-static ClassDef     uetxl_class_get(i32 idx);
-static TeacherDef   uetxl_teacher_get(i32 idx);
-static CourseDef    uetxl_course_get(i32 idx);
-static CohortDef    uetxl_cohort_get(i32 idx);
+static RoomDef      uetxl_get_room(i32 idx);
+static TeacherDef   uetxl_get_teacher(i32 idx);
+static CourseDef    uetxl_get_course(i32 idx);
+static CohortDef    uetxl_get_cohort(i32 idx);
 
-static void         uetxl_cohort_set_course_list(i32 idx,
+static void         uetxl_set_cohort_course_list(i32 idx,
                                                  i32 *course_list_buf);
 
 // helper
@@ -157,7 +158,7 @@ static i32  uetxl_get_period(i32 day, i32 period_idx_in_day);
 // GLOBAL_STATE
 static Arena    arena           = {0};
 
-static i32      class_num       = 0;
+static i32      room_num        = 0;
 static i32      teacher_num     = 0;
 static i32      course_num      = 0;
 static i32      cohort_num      = 0;
@@ -168,16 +169,16 @@ static i32      period_num      = 0;
 
 static f32      teacher_same_period_penalty     = 0;
 static f32      teacher_unavailable_penalty     = 0;
-static f32      class_same_period_penalty       = 0;
-static f32      class_unavailable_penalty       = 0;
-static f32      course_wrong_class_penalty      = 0;
+static f32      room_same_period_penalty        = 0;
+static f32      room_unavailable_penalty        = 0;
+static f32      course_wrong_room_penalty       = 0;
 
 typedef struct {
-    ClassDef    *buf;
+    RoomDef     *buf;
     i32         len;
     i32         cap;
-    } ClassDefList;
-static ClassDefList class_def_list = {0};
+    } RoomDefList;
+static RoomDefList room_def_list = {0};
 
 typedef struct {
     TeacherDef  *buf;
@@ -207,6 +208,12 @@ typedef struct {
 static CohortDefList cohort_def_list = {0};
 
 static Timetable timetable = {0};
+
+static bool *teacher_at_period_matrix_sketch_buf;
+static bool *room_at_period_matrix_sketch_buf;
+
+#define DECLARE_MATRIX_2D(name, buf, y)     bool (*name)[y]     = (bool (*)[y])     (buf)
+#define DECLARE_MATRIX_3D(name, buf, y, z)  bool (*name)[y][z]  = (bool (*)[y][z])  (buf)
 
 // ALGORITHM ******************************************************
 static usize align_up(usize offset,
@@ -258,17 +265,27 @@ static void *arena_alloc(Arena *a,
     return arena_alloc_aligned(a, size, UETXL_MAX_ALIGN);
     }
 
-// DEFINITIONS ****************************************************
-static i32 uetxl_class_add(ClassDef class_def) {
-    assert(class_def_list.len < class_def_list.cap);
+static void mask_set(u64 *mask, i32 p, bool v) {
+    *mask = (*mask & ~(1LL << p)) | ((u64)v << p);
+    }
 
-    i32 idx                     =   class_def_list.len++;
-    class_def_list.buf[idx]     =   class_def;
+static bool mask_get(u64 mask, i32 p) {
+    assert(p >= 0 && p < 64);
+    return ((mask >> p) & 1LL) != 0;
+    }
+
+// DEFINITIONS ****************************************************
+static i32 uetxl_add_room(RoomDef room_def) {
+    assert(room_def_list.len < room_def_list.cap);
+    assert(room_def.type != 0);
+
+    i32 idx                     =   room_def_list.len++;
+    room_def_list.buf[idx]      =   room_def;
 
     return idx;
     }
 
-static i32 uetxl_teacher_add(TeacherDef teacher_def) {
+static i32 uetxl_add_teacher(TeacherDef teacher_def) {
     assert(teacher_def_list.len < teacher_def_list.cap);
 
     i32 idx                     =   teacher_def_list.len;
@@ -279,7 +296,7 @@ static i32 uetxl_teacher_add(TeacherDef teacher_def) {
     return idx;
     }
 
-static i32 uetxl_course_add(CourseDef course_def) {
+static i32 uetxl_add_course(CourseDef course_def) {
     assert(course_def_list.len < course_def_list.cap);
 
     i32 idx                     =   course_def_list.len;
@@ -290,7 +307,7 @@ static i32 uetxl_course_add(CourseDef course_def) {
     return idx;
     }
 
-static i32 uetxl_cohort_add(CohortDef cohort_def) {
+static i32 uetxl_add_cohort(CohortDef cohort_def) {
     assert(cohort_def_list.len < cohort_def_list.cap);
     assert(cohort_def.course_num <= course_def_list.cap);
     assert(cohort_def.course_num > 0);
@@ -306,27 +323,27 @@ static i32 uetxl_cohort_add(CohortDef cohort_def) {
     return idx;
     }
 
-static ClassDef uetxl_class_get(i32 idx) {
-    assert(idx >= 0 && idx < class_def_list.len);
-    return class_def_list.buf[idx];
+static RoomDef uetxl_get_room(i32 idx) {
+    assert(idx >= 0 && idx < room_def_list.len);
+    return room_def_list.buf[idx];
     }
 
-static TeacherDef uetxl_teacher_get(i32 idx) {
+static TeacherDef uetxl_get_teacher(i32 idx) {
     assert(idx >= 0 && idx < teacher_def_list.len);
     return teacher_def_list.buf[idx];
     }
 
-static CourseDef uetxl_course_get(i32 idx) {
+static CourseDef uetxl_get_course(i32 idx) {
     assert(idx >= 0 && idx < course_def_list.len);
     return course_def_list.buf[idx];
     }
 
-static CohortDef uetxl_cohort_get(i32 idx) {
+static CohortDef uetxl_get_cohort(i32 idx) {
     assert(idx >= 0 && idx < cohort_def_list.len);
     return cohort_def_list.buf[idx];
     }
 
-static void uetxl_cohort_set_course_list(i32 idx,
+static void uetxl_set_cohort_course_list(i32 idx,
                                          i32 *course_list_buf) {
     assert(course_list_buf != NULL);
 
@@ -345,7 +362,7 @@ static void uetxl_cohort_set_course_list(i32 idx,
 
 // UETXL **********************************************************
 static void uetxl_init(UETXL_Desc desc) {
-    class_num       = desc.class_num;
+    room_num        = desc.room_num;
     teacher_num     = desc.teacher_num;
     course_num      = desc.course_num;
     cohort_num      = desc.cohort_num;
@@ -360,29 +377,32 @@ static void uetxl_init(UETXL_Desc desc) {
     teacher_unavailable_penalty     =   desc.teacher_unavailable_penalty > 0 ?
                                             desc.teacher_unavailable_penalty
                                         :   UETXL_DEFAULT_TEACHER_UNAVAILABLE_PENALTY;
-    class_same_period_penalty       =   desc.class_same_period_penalty > 0 ?
-                                            desc.class_same_period_penalty
-                                        :   UETXL_DEFAULT_CLASS_SAME_PERIOD_PENALTY;
-    class_unavailable_penalty       =   desc.class_unavailable_penalty > 0 ?
-                                            desc.class_unavailable_penalty
-                                        :   UETXL_DEFAULT_CLASS_UNAVAILABLE_PENALTY;
-    course_wrong_class_penalty      =   desc.course_wrong_class_penalty > 0 ?
-                                            desc.course_wrong_class_penalty
-                                        :   UETXL_DEFAULT_COURSE_WRONG_CLASS_PENALTY;
+    room_same_period_penalty        =   desc.room_same_period_penalty > 0 ?
+                                            desc.room_same_period_penalty
+                                        :   UETXL_DEFAULT_ROOM_SAME_PERIOD_PENALTY;
+    room_unavailable_penalty        =   desc.room_unavailable_penalty > 0 ?
+                                            desc.room_unavailable_penalty
+                                        :   UETXL_DEFAULT_ROOM_UNAVAILABLE_PENALTY;
+    course_wrong_room_penalty       =   desc.course_wrong_room_penalty > 0 ?
+                                            desc.course_wrong_room_penalty
+                                        :   UETXL_DEFAULT_COURSE_WRONG_ROOM_PENALTY;
 
-    usize class_def_list_size           = desc.class_num * sizeof(ClassDef);
-    usize teacher_def_list_size         = desc.teacher_num * sizeof(TeacherDef);
-    usize course_def_list_size          = desc.course_num * sizeof(CourseDef);
-    usize cohort_course_idx_store_size  = desc.cohort_num * desc.course_num * sizeof(i32);
-    usize cohort_def_list_size          = desc.cohort_num * sizeof(CohortDef);
-    usize timetable_size                = desc.course_num * sizeof(TimetableEntry);
+    usize room_def_list_size            = room_num * sizeof(RoomDef);
+    usize teacher_def_list_size         = teacher_num * sizeof(TeacherDef);
+    usize course_def_list_size          = course_num * sizeof(CourseDef);
+    usize cohort_course_idx_store_size  = cohort_num * course_num * sizeof(i32);
+    usize cohort_def_list_size          = cohort_num * sizeof(CohortDef);
+    usize timetable_size                = course_num * sizeof(TimetableEntry);
+
+    usize teacher_at_period_matrix_size = teacher_num * period_num;
+    usize room_at_period_matrix_size    = room_num * period_num;
 
     // Allocate all the memory needed for the entire system
     usize total_size = 0;
 
-    // class def
+    // room def
     total_size  =   align_up(total_size, UETXL_MAX_ALIGN);
-    total_size  +=  class_def_list_size;
+    total_size  +=  room_def_list_size;
 
     // teacher def
     total_size  =   align_up(total_size, UETXL_MAX_ALIGN);
@@ -404,14 +424,22 @@ static void uetxl_init(UETXL_Desc desc) {
     total_size  =   align_up(total_size, UETXL_MAX_ALIGN);
     total_size  +=  timetable_size;
 
+    // sketch matrixes
+    total_size  =   align_up(total_size, UETXL_MAX_ALIGN);
+    total_size  +=  teacher_at_period_matrix_size;
+
+    total_size  =   align_up(total_size, UETXL_MAX_ALIGN);
+    total_size  +=  room_at_period_matrix_size;
+
+    //
     total_size  =   align_up(total_size, UETXL_MAX_ALIGN);
 
     arena_init(&arena, total_size);
 
     // Systems
-    class_def_list.buf      = (ClassDef *)arena_alloc(&arena, class_def_list_size);
-    class_def_list.len      = 0;
-    class_def_list.cap      = class_num;
+    room_def_list.buf       = (RoomDef *)arena_alloc(&arena, room_def_list_size);
+    room_def_list.len       = 0;
+    room_def_list.cap       = room_num;
 
     teacher_def_list.buf    = (TeacherDef *)arena_alloc(&arena, teacher_def_list_size);
     teacher_def_list.len    = 0;
@@ -430,10 +458,76 @@ static void uetxl_init(UETXL_Desc desc) {
 
     timetable.list          = (TimetableEntry *)arena_alloc(&arena, timetable_size);
     timetable.len           = course_num;
+
+    // sketch matrixes
+    teacher_at_period_matrix_sketch_buf
+        = (bool *)arena_alloc(&arena, teacher_at_period_matrix_size);
+    room_at_period_matrix_sketch_buf
+        = (bool *)arena_alloc(&arena, room_at_period_matrix_size);
     }
 
 static void uetxl_destroy(void) {
     arena_destroy(&arena);
+    }
+
+static f32 cal_timetable_penalty(Timetable *tt) {
+    memset(teacher_at_period_matrix_sketch_buf,
+           0,
+           teacher_num * period_num);
+    memset(room_at_period_matrix_sketch_buf,
+           0,
+           room_num * period_num);
+
+    DECLARE_MATRIX_2D(teacher_at_period_matrix,
+                      teacher_at_period_matrix_sketch_buf,
+                      period_num);
+    DECLARE_MATRIX_2D(room_at_period_matrix,
+                      room_at_period_matrix_sketch_buf,
+                      period_num);
+
+    f32 total_penalty = 0;
+    for (i32 i = 0; i < timetable.len; i++) {
+        TimetableEntry e    = timetable.list[i];
+
+        i32 course_idx      = e.course_idx;
+        CourseDef course    = uetxl_get_course(course_idx);
+        assert(course_idx < course_num);
+
+        i32 room_idx        = e.room_idx;
+        i32 teacher_idx     = course.teacher_idx;
+        i32 period          = e.period;
+        assert(room_idx < room_num);
+        assert(teacher_idx < teacher_num);
+        assert(period < period_num);
+
+        RoomDef room        = uetxl_get_room(room_idx);
+        TeacherDef teacher  = uetxl_get_teacher(course.teacher_idx);
+
+        if (teacher_at_period_matrix[teacher_idx][period]) {
+            total_penalty += teacher_same_period_penalty;
+            }
+        teacher_at_period_matrix[teacher_idx][period] = true;
+
+        if (mask_get(teacher.unavailable_period_mask, period)) {
+            total_penalty += teacher_unavailable_penalty;
+            }
+
+        if (room_at_period_matrix[room_idx][period]) {
+            total_penalty += room_same_period_penalty;
+            }
+        room_at_period_matrix[room_idx][period] = true;
+
+        if (mask_get(room.unavailable_period_mask, period)) {
+            total_penalty += room_unavailable_penalty;
+            }
+
+        if (course.required_room_mask != 0
+            && (course.required_room_mask & room.type) == 0) {
+            total_penalty += course_wrong_room_penalty;
+            }
+        }
+
+    return total_penalty;
     }
 
 static void uetxl_solve(void) {
@@ -441,9 +535,10 @@ static void uetxl_solve(void) {
     for (i32 i = 0; i < timetable.len; i++) {
         TimetableEntry *entry       = &timetable.list[i];
         entry->course_idx           = i;
-        entry->class_idx            = i % class_num;
-        entry->period_idx           = i % period_num;
+        entry->room_idx             = i % room_num;
+        entry->period               = i % period_num;
         }
+    printf("> %f\n", cal_timetable_penalty(&timetable));
     }
 
 static Timetable uetxl_get_timetable(void) {
