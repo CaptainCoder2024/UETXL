@@ -94,11 +94,6 @@ int main(void) {
         .student_cap    = 100,
         });
 
-    // Set Class Unavailable
-    uetxl_class_set_unavailable(cl_101_gd2, uetxl_get_period(0, 0));    // Mon Period 1 (maintenance)
-    uetxl_class_set_unavailable(cl_pm201_g2, uetxl_get_period(2, 2));   // Wed Period 3 (lab upgrade)
-    uetxl_class_set_unavailable(cl_san_bong, uetxl_get_period(5, 3));   // Sat Period 4 (event)
-
     // Teacher
     i32 t_an = uetxl_teacher_add((TeacherDef){
         .id                 = 1,
@@ -172,12 +167,6 @@ int main(void) {
         .max_period_per_day = 3,
         });
 
-    // Set Teacher Unavailable
-    uetxl_teacher_set_unavailable(t_an, uetxl_get_period(0, 0));    // Mon Period 1
-    uetxl_teacher_set_unavailable(t_an, uetxl_get_period(0, 1));    // Mon Period 2
-    uetxl_teacher_set_unavailable(t_binh, uetxl_get_period(5, 0));  // Sat Period 1
-    uetxl_teacher_set_unavailable(t_cuong, uetxl_get_period(1, 3)); // Tue Period 4
-
     // Course
     i32 c_int1008 = uetxl_course_add((CourseDef){
         .id                     = 1008,
@@ -185,7 +174,6 @@ int main(void) {
         .teacher_idx            = t_cuong,
         .required_class_type    = CLASS_TYPE_LAB,
         .flags                  = COURSE_FLAG_HIGHFAIL,
-        .lecture_num            = 1,
         .student_num            = 45,
         });
 
@@ -195,7 +183,6 @@ int main(void) {
         .teacher_idx            = t_ha,
         .required_class_type    = CLASS_TYPE_LAB,
         .flags                  = COURSE_FLAG_NORMAL,
-        .lecture_num            = 1,
         .student_num            = 45,
         });
 
@@ -205,7 +192,6 @@ int main(void) {
         .teacher_idx            = t_an,
         .required_class_type    = CLASS_TYPE_NORMAL,
         .flags                  = COURSE_FLAG_HIGHFAIL | COURSE_FLAG_IMPORTANT,
-        .lecture_num            = 1,
         .student_num            = 60,
         });
 
@@ -215,7 +201,6 @@ int main(void) {
         .teacher_idx            = t_binh,
         .required_class_type    = CLASS_TYPE_NORMAL,
         .flags                  = COURSE_FLAG_IMPORTANT,
-        .lecture_num            = 1,
         .student_num            = 60,
         });
 
@@ -225,7 +210,6 @@ int main(void) {
         .teacher_idx            = t_dung,
         .required_class_type    = CLASS_TYPE_NORMAL,
         .flags                  = COURSE_FLAG_NORMAL,
-        .lecture_num            = 1,
         .student_num            = 60,
         });
 
@@ -235,7 +219,6 @@ int main(void) {
         .teacher_idx            = t_linh,
         .required_class_type    = CLASS_TYPE_LAB,
         .flags                  = COURSE_FLAG_NORMAL,
-        .lecture_num            = 1,
         .student_num            = 45,
         });
 
@@ -245,7 +228,6 @@ int main(void) {
         .teacher_idx            = t_khanh,
         .required_class_type    = CLASS_TYPE_NORMAL,
         .flags                  = COURSE_FLAG_HIGHFAIL,
-        .lecture_num            = 1,
         .student_num            = 60,
         });
 
@@ -255,7 +237,6 @@ int main(void) {
         .teacher_idx            = t_ha,
         .required_class_type    = CLASS_TYPE_LAB,
         .flags                  = COURSE_FLAG_ELECTIVE,
-        .lecture_num            = 1,
         .student_num            = 45,
         });
 
@@ -265,7 +246,6 @@ int main(void) {
         .teacher_idx            = t_binh,
         .required_class_type    = CLASS_TYPE_NORMAL,
         .flags                  = COURSE_FLAG_ELECTIVE,
-        .lecture_num            = 1,
         .student_num            = 60,
         });
 
@@ -275,7 +255,6 @@ int main(void) {
         .teacher_idx            = t_nam,
         .required_class_type    = CLASS_TYPE_NORMAL,
         .flags                  = COURSE_FLAG_IMPORTANT,
-        .lecture_num            = 2,
         .student_num            = 75,
         });
 
@@ -285,7 +264,6 @@ int main(void) {
         .teacher_idx            = t_oanh,
         .required_class_type    = CLASS_TYPE_LAB,
         .flags                  = COURSE_FLAG_NORMAL,
-        .lecture_num            = 1,
         .student_num            = 50,
         });
 
@@ -295,7 +273,6 @@ int main(void) {
         .teacher_idx            = t_phong,
         .required_class_type    = CLASS_TYPE_NORMAL,
         .flags                  = COURSE_FLAG_HIGHFAIL | COURSE_FLAG_IMPORTANT,
-        .lecture_num            = 2,
         .student_num            = 80,
         });
 
@@ -305,7 +282,6 @@ int main(void) {
         .teacher_idx            = t_quyen,
         .required_class_type    = CLASS_TYPE_NORMAL,
         .flags                  = COURSE_FLAG_HIGHFAIL,
-        .lecture_num            = 2,
         .student_num            = 90,
         });
 
@@ -315,7 +291,6 @@ int main(void) {
         .teacher_idx            = t_minh,
         .required_class_type    = CLASS_TYPE_FIELD,
         .flags                  = COURSE_FLAG_NORMAL,
-        .lecture_num            = 1,
         .student_num            = 120,
         });
 
@@ -325,7 +300,6 @@ int main(void) {
         .teacher_idx            = t_minh,
         .required_class_type    = CLASS_TYPE_FIELD,
         .flags                  = COURSE_FLAG_ELECTIVE,
-        .lecture_num            = 1,
         .student_num            = 95,
         });
 
