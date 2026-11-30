@@ -14,7 +14,7 @@ int main(void) {
         .period_per_day = 4, // 2 morning periods + 2 afternoon periods
         .day_num        = 6, // Mon - Sat (24 total periods)
         };
-    uetxl_set_desc_with_default_penalty(&desc);
+    uetxl_set_desc_with_default_params(&desc);
     uetxl_init(desc);
 
     // Room
@@ -353,68 +353,68 @@ int main(void) {
         });
     uetxl_set_cohort_course_list(cn12, (i32[]){ c_int1008, c_int2210, c_int3401, c_pes1015 });
 
-    // Print Input
-    const char *day_names[7] = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
-
-    printf("Loaded %d rooms, %d teachers, %d courses, %d cohorts.\n",
-           desc.room_num, desc.teacher_num, desc.course_num, desc.cohort_num);
-
-    for (i32 i = 0; i < desc.cohort_num; ++i) {
-        CohortDef cohort = uetxl_get_cohort(i);
-        printf("[%s] (%d students, %d courses): ", cohort.name, cohort.student_num, cohort.course_num);
-        for (i32 j = 0; j < cohort.course_num; ++j) {
-            CourseDef course    = uetxl_get_course(cohort.course_list[j]);
-            TeacherDef teacher  = uetxl_get_teacher(course.teacher_idx);
-            printf("%s(%s) ", course.name, teacher.name);
-            }
-        printf("\n");
-        }
-
     // Solve
     uetxl_solve();
     Timetable timetable = uetxl_get_timetable();
 
-    // Print Master Timetable
-    printf("\n=== MASTER TIMETABLE (%d entries) ===\n", timetable.len);
-    printf("%-5s %-5s | %-10s | %-12s | %-25s\n", "Day", "Period", "Course", "Room", "Teacher");
-    printf("--------------------------------------------------------------------\n");
-    for (i32 i = 0; i < timetable.len; ++i) {
-        TimetableEntry entry    = timetable.list[i];
-        CourseDef course        = uetxl_get_course(entry.course_idx);
-        RoomDef room            = uetxl_get_room(entry.room_idx);
-        TeacherDef teacher      = uetxl_get_teacher(course.teacher_idx);
-
-        i32 day     = uetxl_get_day_from_period(entry.period);
-        i32 period  = uetxl_get_period_idx_in_day(entry.period);
-
-        printf("%-5s %-5d | %-10s | %-12s | %-25s\n",
-               day_names[day], period + 1, course.name, room.name, teacher.name);
-        }
-
-    // Print Timetable per Cohort
-    printf("\n=== COHORT TIMETABLES ===\n");
-    for (i32 i = 0; i < desc.cohort_num; ++i) {
-        CohortDef cohort = uetxl_get_cohort(i);
-        printf("\n[%s] (%d students):\n", cohort.name, cohort.student_num);
-
-        for (i32 j = 0; j < cohort.course_num; ++j) {
-            i32 target_course_idx = cohort.course_list[j];
-            for (i32 k = 0; k < timetable.len; ++k) {
-                TimetableEntry entry = timetable.list[k];
-                if (entry.course_idx == target_course_idx) {
-                    CourseDef course    = uetxl_get_course(entry.course_idx);
-                    RoomDef room        = uetxl_get_room(entry.room_idx);
-                    TeacherDef teacher  = uetxl_get_teacher(course.teacher_idx);
-
-                    i32 day     = uetxl_get_day_from_period(entry.period);
-                    i32 period  = uetxl_get_period_idx_in_day(entry.period);
-
-                    printf("  - %-3s Period %d | %-8s | Room: %-10s | %s\n",
-                           day_names[day], period + 1, course.name, room.name, teacher.name);
-                    }
-                }
-            }
-        }
+    // // Print Input
+    // const char *day_names[7] = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
+    //
+    // printf("Loaded %d rooms, %d teachers, %d courses, %d cohorts.\n",
+    //        desc.room_num, desc.teacher_num, desc.course_num, desc.cohort_num);
+    //
+    // for (i32 i = 0; i < desc.cohort_num; ++i) {
+    //     CohortDef cohort = uetxl_get_cohort(i);
+    //     printf("[%s] (%d students, %d courses): ", cohort.name, cohort.student_num, cohort.course_num);
+    //     for (i32 j = 0; j < cohort.course_num; ++j) {
+    //         CourseDef course    = uetxl_get_course(cohort.course_list[j]);
+    //         TeacherDef teacher  = uetxl_get_teacher(course.teacher_idx);
+    //         printf("%s(%s) ", course.name, teacher.name);
+    //         }
+    //     printf("\n");
+    //     }
+    //
+    // // Print Master Timetable
+    // printf("\n=== MASTER TIMETABLE (%d entries) ===\n", timetable.len);
+    // printf("%-5s %-5s | %-10s | %-12s | %-25s\n", "Day", "Period", "Course", "Room", "Teacher");
+    // printf("--------------------------------------------------------------------\n");
+    // for (i32 i = 0; i < timetable.len; ++i) {
+    //     TimetableEntry entry    = timetable.list[i];
+    //     CourseDef course        = uetxl_get_course(entry.course_idx);
+    //     RoomDef room            = uetxl_get_room(entry.room_idx);
+    //     TeacherDef teacher      = uetxl_get_teacher(course.teacher_idx);
+    //
+    //     i32 day     = uetxl_get_day_from_period(entry.period);
+    //     i32 period  = uetxl_get_period_idx_in_day(entry.period);
+    //
+    //     printf("%-5s %-5d | %-10s | %-12s | %-25s\n",
+    //            day_names[day], period + 1, course.name, room.name, teacher.name);
+    //     }
+    //
+    // // Print Timetable per Cohort
+    // printf("\n=== COHORT TIMETABLES ===\n");
+    // for (i32 i = 0; i < desc.cohort_num; ++i) {
+    //     CohortDef cohort = uetxl_get_cohort(i);
+    //     printf("\n[%s] (%d students):\n", cohort.name, cohort.student_num);
+    //
+    //     for (i32 j = 0; j < cohort.course_num; ++j) {
+    //         i32 target_course_idx = cohort.course_list[j];
+    //         for (i32 k = 0; k < timetable.len; ++k) {
+    //             TimetableEntry entry = timetable.list[k];
+    //             if (entry.course_idx == target_course_idx) {
+    //                 CourseDef course    = uetxl_get_course(entry.course_idx);
+    //                 RoomDef room        = uetxl_get_room(entry.room_idx);
+    //                 TeacherDef teacher  = uetxl_get_teacher(course.teacher_idx);
+    //
+    //                 i32 day     = uetxl_get_day_from_period(entry.period);
+    //                 i32 period  = uetxl_get_period_idx_in_day(entry.period);
+    //
+    //                 printf("  - %-3s Period %d | %-8s | Room: %-10s | %s\n",
+    //                        day_names[day], period + 1, course.name, room.name, teacher.name);
+    //                 }
+    //             }
+    //         }
+    //     }
 
     uetxl_destroy();
     return 0;
