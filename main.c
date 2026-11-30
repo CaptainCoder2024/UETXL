@@ -14,6 +14,7 @@ int main(void) {
         .period_per_day = 4, // 2 morning periods + 2 afternoon periods
         .day_num        = 6, // Mon - Sat (24 total periods)
         };
+    uetxl_set_desc_with_default_penalty(&desc);
     uetxl_init(desc);
 
     // Room
