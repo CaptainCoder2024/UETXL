@@ -106,6 +106,18 @@ typedef struct {
     } Timetable;
 
 typedef struct {
+    i32     teacher_on_same_period_num;
+    i32     teacher_on_unavailable_num;
+    i32     teacher_over_max_daily_num;
+    i32     room_on_same_period_num;
+    i32     room_on_unavailable_num;
+    i32     room_over_capacity_num;
+    i32     course_at_wrong_room_num;
+    i32     course_on_unavailable_num;
+    i32     cohort_courses_on_same_period_num;
+    } TimetableAnalyze;
+
+typedef struct {
     i32     room_num;
     i32     teacher_num;
     i32     course_num;
@@ -125,6 +137,7 @@ typedef struct {
     u64     penalty_cohort_courses_on_same_period;
 
     i32     solver_max_iter_num;
+    i32     solver_tabu_tenure;
     } UETXL_Desc;
 
 // FUNCTION *******************************************************
@@ -132,6 +145,7 @@ static void         uetxl_init(UETXL_Desc desc);
 static void         uetxl_destroy(void);
 static void         uetxl_solve(void);
 static Timetable    uetxl_get_timetable(void);
+static TimetableAnalyze uetxl_analyze_timetable(Timetable *tt); // TODO
 
 static i32          uetxl_add_room(RoomDef room_def);
 static i32          uetxl_add_teacher(TeacherDef teacher_def);
@@ -154,7 +168,7 @@ static i32  uetxl_get_period(i32 day, i32 period_idx_in_day);
 static void uetxl_set_desc_with_default_penalty(UETXL_Desc *desc) {
     desc->penalty_teacher_on_same_period        = 10000;
     desc->penalty_teacher_on_unavailable        = 10000;
-    desc->penalty_teacher_over_max_daily        = 10000;
+    desc->penalty_teacher_over_max_daily        =  2000;
     desc->penalty_room_on_same_period           = 10000;
     desc->penalty_room_on_unavailable           = 10000;
     desc->penalty_room_over_capacity            = 10000;
@@ -164,7 +178,8 @@ static void uetxl_set_desc_with_default_penalty(UETXL_Desc *desc) {
     }
 
 static void uetxl_set_desc_with_default_solver(UETXL_Desc *desc) {
-    desc->solver_max_iter_num    = 100;
+    desc->solver_max_iter_num   = 10;
+    desc->solver_tabu_tenure    = 10;
     }
 
 static void uetxl_set_desc_with_default_params(UETXL_Desc *desc) {
@@ -189,17 +204,18 @@ static i32      period_per_day  = 0;
 static i32      day_num         = 0;
 static i32      period_num      = 0;
 
-static u64      penalty_teacher_on_same_period        = 0;
-static u64      penalty_teacher_on_unavailable        = 0;
-static u64      penalty_teacher_over_max_daily        = 0;
-static u64      penalty_room_on_same_period           = 0;
-static u64      penalty_room_on_unavailable           = 0;
-static u64      penalty_room_over_capacity            = 0;
-static u64      penalty_course_at_wrong_room          = 0;
-static u64      penalty_course_on_unavailable         = 0;
-static u64      penalty_cohort_courses_on_same_period = 0;
+static u64      penalty_teacher_on_same_period          = 0;
+static u64      penalty_teacher_on_unavailable          = 0;
+static u64      penalty_teacher_over_max_daily          = 0;
+static u64      penalty_room_on_same_period             = 0;
+static u64      penalty_room_on_unavailable             = 0;
+static u64      penalty_room_over_capacity              = 0;
+static u64      penalty_course_at_wrong_room            = 0;
+static u64      penalty_course_on_unavailable           = 0;
+static u64      penalty_cohort_courses_on_same_period   = 0;
 
-static i32      solver_max_iter_num                   = 0;
+static i32      solver_max_iter_num                     = 0;
+static i32      solver_tabu_tenure                      = 0;
 
 typedef struct {
     RoomDef     *buf;
@@ -238,13 +254,15 @@ static CohortDefList cohort_def_list = {0};
 static Timetable sketch_timetable   = {0};
 static Timetable solution_timetable = {0};
 
-static u8   *teacher_is_on_period_matrix_buf;
-static u8   *room_is_on_period_matrix_buf;
-static u8   *cohort_courses_is_on_period_matrix_buf;
-static u8   *teacher_period_num_in_day_matrix_buf;
+static i32  *teacher_is_on_period_buf;
+static i32  *room_is_on_period_buf;
+static i32  *cohort_courses_is_on_period_buf;
+static i32  *teacher_period_num_in_day_buf;
 
-#define DECLARE_MATRIX_2D(name, buf, y)     u8 (*name)[y]     = (u8 (*)[y])     (buf)
-#define DECLARE_MATRIX_3D(name, buf, y, z)  u8 (*name)[y][z]  = (u8 (*)[y][z])  (buf)
+static i32  *tabu_until_buf;
+
+#define DECLARE_MATRIX_2D(name, buf, y)     i32 (*name)[y]     = (i32 (*)[y])     (buf)
+#define DECLARE_MATRIX_3D(name, buf, y, z)  i32 (*name)[y][z]  = (i32 (*)[y][z])  (buf)
 
 // ALGORITHM ******************************************************
 static usize align_up(usize offset,
@@ -288,7 +306,7 @@ static void *arena_alloc_aligned(Arena *a,
 
     a->offset = offset + size;
 
-    return (void *)((u8 *)a->buf + offset);
+    return (void *)((char *)a->buf + offset);
     }
 
 static void *arena_alloc(Arena *a,
@@ -416,6 +434,7 @@ static void uetxl_init(UETXL_Desc desc) {
     penalty_cohort_courses_on_same_period = desc.penalty_cohort_courses_on_same_period;
 
     solver_max_iter_num     = desc.solver_max_iter_num;
+    solver_tabu_tenure      = desc.solver_tabu_tenure;
 
     usize room_def_list_size            = room_num * sizeof(RoomDef);
     usize teacher_def_list_size         = teacher_num * sizeof(TeacherDef);
@@ -424,10 +443,12 @@ static void uetxl_init(UETXL_Desc desc) {
     usize cohort_def_list_size          = cohort_num * sizeof(CohortDef);
     usize timetable_size                = course_num * sizeof(TimetableEntry);
 
-    usize teacher_is_on_period_matrix_size          = teacher_num * period_num * sizeof(u8);
-    usize room_is_on_period_matrix_size             = room_num * period_num * sizeof(u8);
-    usize cohort_courses_is_on_period_matrix_size   = cohort_num * period_num * sizeof(u8);
-    usize teacher_period_num_in_day_matrix_size     = teacher_num * day_num * sizeof(u8);
+    usize teacher_is_on_period_size         = teacher_num * period_num * sizeof(i32);
+    usize room_is_on_period_size            = room_num * period_num * sizeof(i32);
+    usize cohort_courses_is_on_period_size  = cohort_num * period_num * sizeof(i32);
+    usize teacher_period_num_in_day_size    = teacher_num * day_num * sizeof(i32);
+
+    usize tabu_until_size                   = course_num * period_num * sizeof(i32);
 
     // Allocate all the memory needed for the entire system
     usize total_size = 0;
@@ -459,19 +480,23 @@ static void uetxl_init(UETXL_Desc desc) {
     total_size  = align_up(total_size, UETXL_MAX_ALIGN);
     total_size += timetable_size;
 
-    // sketch matrixes
+    // more solve buffers
     total_size  = align_up(total_size, UETXL_MAX_ALIGN);
-    total_size += teacher_is_on_period_matrix_size;
+    total_size += teacher_is_on_period_size;
 
     total_size  = align_up(total_size, UETXL_MAX_ALIGN);
-    total_size += room_is_on_period_matrix_size;
+    total_size += room_is_on_period_size;
 
     total_size  = align_up(total_size, UETXL_MAX_ALIGN);
-    total_size += cohort_courses_is_on_period_matrix_size;
+    total_size += cohort_courses_is_on_period_size;
 
     total_size  = align_up(total_size, UETXL_MAX_ALIGN);
-    total_size += teacher_period_num_in_day_matrix_size;
+    total_size += teacher_period_num_in_day_size;
 
+    total_size  = align_up(total_size, UETXL_MAX_ALIGN);
+    total_size += tabu_until_size;
+
+    //
     total_size  = align_up(total_size, UETXL_MAX_ALIGN);
 
     arena_init(&arena, total_size);
@@ -502,15 +527,18 @@ static void uetxl_init(UETXL_Desc desc) {
     solution_timetable.list = (TimetableEntry *)arena_alloc(&arena, timetable_size);
     solution_timetable.len  = course_num;
 
-    // sketch matrixes
-    teacher_is_on_period_matrix_buf         = (u8 *)arena_alloc(&arena,
-                                                teacher_is_on_period_matrix_size);
-    room_is_on_period_matrix_buf            = (u8 *)arena_alloc(&arena,
-                                                room_is_on_period_matrix_size);
-    cohort_courses_is_on_period_matrix_buf  = (u8 *)arena_alloc(&arena,
-                                                cohort_courses_is_on_period_matrix_size);
-    teacher_period_num_in_day_matrix_buf    = (u8 *)arena_alloc(&arena,
-                                                teacher_period_num_in_day_matrix_size);
+    // solve buffers
+    teacher_is_on_period_buf        = (i32 *)arena_alloc(&arena,
+                                                        teacher_is_on_period_size);
+    room_is_on_period_buf           = (i32 *)arena_alloc(&arena,
+                                                        room_is_on_period_size);
+    cohort_courses_is_on_period_buf = (i32 *)arena_alloc(&arena,
+                                                        cohort_courses_is_on_period_size);
+    teacher_period_num_in_day_buf   = (i32 *)arena_alloc(&arena,
+                                                        teacher_period_num_in_day_size);
+
+    tabu_until_buf                  = (i32 *)arena_alloc(&arena,
+                                                        tabu_until_size);
 
     printf("UETXL: Total size: %lf KB\n", (f64)total_size / 1024);
     }
@@ -520,22 +548,22 @@ static void uetxl_destroy(void) {
     }
 
 static u64 cal_timetable_penalty(Timetable *tt) {
-    memset(teacher_is_on_period_matrix_buf,         0,  teacher_num * period_num * sizeof(u8));
-    memset(room_is_on_period_matrix_buf,            0,  room_num * period_num * sizeof(u8));
-    memset(cohort_courses_is_on_period_matrix_buf,  0,  cohort_num * period_num * sizeof(u8));
-    memset(teacher_period_num_in_day_matrix_buf,    0,  teacher_num * day_num * sizeof(u8));
+    memset(teacher_is_on_period_buf,        0,  teacher_num * period_num * sizeof(i32));
+    memset(room_is_on_period_buf,           0,  room_num * period_num * sizeof(i32));
+    memset(cohort_courses_is_on_period_buf, 0,  cohort_num * period_num * sizeof(i32));
+    memset(teacher_period_num_in_day_buf,   0,  teacher_num * day_num * sizeof(i32));
 
     DECLARE_MATRIX_2D(teacher_is_on_period,
-                      teacher_is_on_period_matrix_buf,
+                      teacher_is_on_period_buf,
                       period_num);
     DECLARE_MATRIX_2D(room_is_on_period,
-                      room_is_on_period_matrix_buf,
+                      room_is_on_period_buf,
                       period_num);
     DECLARE_MATRIX_2D(cohort_courses_is_on_period,
-                      cohort_courses_is_on_period_matrix_buf,
+                      cohort_courses_is_on_period_buf,
                       period_num);
     DECLARE_MATRIX_2D(teacher_period_num_in_day,
-                      teacher_period_num_in_day_matrix_buf,
+                      teacher_period_num_in_day_buf,
                       day_num);
 
     u64 total_penalty = 0;
@@ -616,7 +644,7 @@ static u64 cal_timetable_penalty(Timetable *tt) {
         TeacherDef teacher = uetxl_get_teacher(t);
         assert(teacher.max_period_per_day > 0 && teacher.max_period_per_day <= period_per_day);
         for (i32 d = 0; d < day_num; d++) {
-            u8 num = teacher_period_num_in_day[t][d];
+            i32 num = teacher_period_num_in_day[t][d];
             if (num > teacher.max_period_per_day) {
                 total_penalty   +=  (u64)(num - teacher.max_period_per_day)
                                     * penalty_teacher_over_max_daily;
@@ -630,62 +658,62 @@ static u64 cal_timetable_penalty(Timetable *tt) {
 static void uetxl_solve(void) {
     u64 solution_penalty = UINT64_MAX;
 
+    memset(tabu_until_buf, 0, course_num * period_num * sizeof(i32));
+    DECLARE_MATRIX_2D(tabu_until,
+                      tabu_until_buf,
+                      period_num);
+
     // greedy init solution
+    sketch_timetable.len = course_num;
     for (i32 c = 0; c < course_num; c++) {
         sketch_timetable.list[c].course_idx    = c;
-        sketch_timetable.len                   = c + 1;
-
-        u64 best_penalty    = UINT64_MAX;
-        i32 best_room       = 0;
-        i32 best_period     = 0;
-
-        for (i32 r = 0; r < room_num; r++) {
-            for (i32 p = 0; p < period_num; p++) {
-                sketch_timetable.list[c].room_idx  = r;
-                sketch_timetable.list[c].period    = p;
-
-                u64 penalty = cal_timetable_penalty(&sketch_timetable);
-                if (penalty < best_penalty) {
-                    best_penalty    = penalty;
-                    best_room       = r;
-                    best_period     = p;
-                    }
-                }
-            }
-
-        sketch_timetable.list[c].room_idx   = best_room;
-        sketch_timetable.list[c].period     = best_period;
+        sketch_timetable.list[c].room_idx      = c % room_num;
+        sketch_timetable.list[c].period        = c % period_num;
         }
 
     // tabu search
-    for (i32 tabu_iter = 0; tabu_iter < solver_max_iter_num; tabu_iter++) {
+    for (i32 tabu_iter = 0;
+        tabu_iter < solver_max_iter_num && solution_penalty > 0;
+        tabu_iter++) {
         u64 best_penalty    = UINT64_MAX;
         i32 best_course     = 0;
         i32 best_room       = 0;
         i32 best_period     = 0;
 
+        // try re-assign a course to a now room/period
         for (i32 c = 0; c < course_num; c++) {
             i32 original_r = sketch_timetable.list[c].room_idx;
             i32 original_p = sketch_timetable.list[c].period;
 
             for (i32 r = 0; r < room_num; r++) {
                 for (i32 p = 0; p < period_num; p++) {
-                    sketch_timetable.list[c].room_idx  = r;
-                    sketch_timetable.list[c].period    = p;
+                    if (r == original_r && p == original_p) { continue; }
+
+                    sketch_timetable.list[c].room_idx   = r;
+                    sketch_timetable.list[c].period     = p;
 
                     u64 penalty = cal_timetable_penalty(&sketch_timetable);
-                    if (penalty < best_penalty) {
+
+                    bool is_tabu        = tabu_until[c][p] > tabu_iter;
+                    bool is_aspiration  = penalty < solution_penalty;
+
+                    if ((!is_tabu || is_aspiration) // if aspiration then it is ok even on tabu
+                        && penalty < best_penalty) {
                         best_penalty    = penalty;
                         best_course     = c;
                         best_room       = r;
                         best_period     = p;
                         }
+
                     }
                 }
 
             sketch_timetable.list[c].room_idx   = original_r;
             sketch_timetable.list[c].period     = original_p;
             }
+
+        i32 old_period = sketch_timetable.list[best_course].period;
+        tabu_until[best_course][old_period] = tabu_iter + solver_tabu_tenure;
 
         sketch_timetable.list[best_course].room_idx = best_room;
         sketch_timetable.list[best_course].period   = best_period;
@@ -696,6 +724,8 @@ static void uetxl_solve(void) {
                    sketch_timetable.list,
                    sketch_timetable.len * sizeof(TimetableEntry));
             }
+
+        printf("UETXL: Solution #%3d penalty: %lu\n", tabu_iter, best_penalty);
         }
 
     printf("UETXL: Solution penalty: %lu\n", solution_penalty);
@@ -703,6 +733,103 @@ static void uetxl_solve(void) {
 
 static Timetable uetxl_get_timetable(void) {
     return solution_timetable;
+    }
+
+static TimetableAnalyze uetxl_analyze_timetable(Timetable *tt) {
+    TimetableAnalyze res = {0};
+
+    memset(teacher_is_on_period_buf,        0, teacher_num * period_num * sizeof(i32));
+    memset(room_is_on_period_buf,           0, room_num * period_num * sizeof(i32));
+    memset(cohort_courses_is_on_period_buf, 0, cohort_num * period_num * sizeof(i32));
+    memset(teacher_period_num_in_day_buf,   0, teacher_num * day_num * sizeof(i32));
+
+    DECLARE_MATRIX_2D(teacher_is_on_period,
+                      teacher_is_on_period_buf,
+                      period_num);
+    DECLARE_MATRIX_2D(room_is_on_period,
+                      room_is_on_period_buf,
+                      period_num);
+    DECLARE_MATRIX_2D(cohort_courses_is_on_period,
+                      cohort_courses_is_on_period_buf,
+                      period_num);
+    DECLARE_MATRIX_2D(teacher_period_num_in_day,
+                      teacher_period_num_in_day_buf,
+                      day_num);
+
+    for (i32 i = 0; i < tt->len; i++) {
+        TimetableEntry e    = tt->list[i];
+
+        i32 course_idx      = e.course_idx;
+        assert(course_idx >= 0 && course_idx < course_num);
+        CourseDef course    = uetxl_get_course(course_idx);
+
+        i32 room_idx        = e.room_idx;
+        i32 teacher_idx     = course.teacher_idx;
+        i32 cohort_idx      = course.cohort_idx;
+        i32 period          = e.period;
+        i32 day             = uetxl_get_day_from_period(period);
+
+        assert(room_idx >= 0 && room_idx < room_num);
+        assert(teacher_idx >= 0 && teacher_idx < teacher_num);
+        assert(period >= 0 && period < period_num);
+
+        RoomDef room        = uetxl_get_room(room_idx);
+        TeacherDef teacher  = uetxl_get_teacher(teacher_idx);
+
+        if (teacher_is_on_period[teacher_idx][period] > 0) {
+            res.teacher_on_same_period_num++;
+            }
+        teacher_is_on_period[teacher_idx][period]++;
+
+        if (mask_get(teacher.unavailable_period_mask, period)) {
+            res.teacher_on_unavailable_num++;
+            }
+
+        teacher_period_num_in_day[teacher_idx][day]++;
+
+        if (room_is_on_period[room_idx][period] > 0) {
+            res.room_on_same_period_num++;
+            }
+        room_is_on_period[room_idx][period]++;
+
+        if (mask_get(room.unavailable_period_mask, period)) {
+            res.room_on_unavailable_num++;
+            }
+
+        if (course.student_num > room.student_cap) {
+            res.room_over_capacity_num++;
+            }
+
+        if (course.required_room_mask != 0
+            && (course.required_room_mask & room.type) == 0) {
+            res.course_at_wrong_room_num++;
+            }
+
+        if (mask_get(course.unavailable_period_mask, period)) {
+            res.course_on_unavailable_num++;
+            }
+
+        if (cohort_idx >= 0) {
+            assert(cohort_idx < cohort_num);
+            if (cohort_courses_is_on_period[cohort_idx][period] > 0) {
+                res.cohort_courses_on_same_period_num++;
+                }
+            cohort_courses_is_on_period[cohort_idx][period]++;
+            }
+        }
+
+    for (i32 t = 0; t < teacher_num; t++) {
+        TeacherDef teacher = uetxl_get_teacher(t);
+        assert(teacher.max_period_per_day > 0 && teacher.max_period_per_day <= period_per_day);
+        for (i32 d = 0; d < day_num; d++) {
+            i32 num = teacher_period_num_in_day[t][d];
+            if (num > teacher.max_period_per_day) {
+                res.teacher_over_max_daily_num += (num - teacher.max_period_per_day);
+                }
+            }
+        }
+
+    return res;
     }
 
 // helper
