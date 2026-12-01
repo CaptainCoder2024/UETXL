@@ -150,19 +150,6 @@ int main(void) {
     uetxl_solve();
     Timetable timetable = uetxl_get_timetable();
 
-    // 6. Analyze
-    TimetableAnalyze analyze = uetxl_analyze_timetable(&timetable);
-    printf("\n=== Timetable Analysis ===\n");
-    printf("teacher_on_same_period_num:        %d\n", analyze.teacher_on_same_period_num);
-    printf("teacher_on_unavailable_num:        %d\n", analyze.teacher_on_unavailable_num);
-    printf("teacher_over_max_daily_num:        %d\n", analyze.teacher_over_max_daily_num);
-    printf("room_on_same_period_num:           %d\n", analyze.room_on_same_period_num);
-    printf("room_on_unavailable_num:           %d\n", analyze.room_on_unavailable_num);
-    printf("room_over_capacity_num:            %d\n", analyze.room_over_capacity_num);
-    printf("course_at_wrong_room_num:          %d\n", analyze.course_at_wrong_room_num);
-    printf("course_on_unavailable_num:         %d\n", analyze.course_on_unavailable_num);
-    printf("cohort_courses_on_same_period_num: %d\n", analyze.cohort_courses_on_same_period_num);
-
     uetxl_destroy();
     return 0;
     }
