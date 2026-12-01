@@ -169,7 +169,7 @@ static void uetxl_set_desc_with_default_solver(UETXL_Desc *desc);
 static void uetxl_set_desc_with_default_params(UETXL_Desc *desc);
 
 // IMPLEMENTATION *************************************************
-#define UETXL_IMPLEMENTATION // FIXME
+// #define UETXL_IMPLEMENTATION
 #ifdef UETXL_IMPLEMENTATION
 
 // GLOBAL_STATE
@@ -1049,7 +1049,7 @@ static void uetxl_solve(void) {
             assert(false);
         }
 
-        handle_cal_timetable_penalty(); // TODO use this
+        handle_cal_timetable_penalty();
 
         if (timetable_penalty < solution_penalty) {
             solution_penalty = timetable_penalty;
