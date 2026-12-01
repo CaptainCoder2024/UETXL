@@ -5,25 +5,25 @@
 #include "uetxl.h"
 
 // Deterministic xorshift32 PRNG
-static u32 rng_state = 123456789u;
+static u32 _rng_state = 123456789u;
 
-static u32 rng_next(void) {
-    u32 x = uetxl_rng_state;
+static u32 _rng_next(void) {
+    u32 x = _rng_state;
     x ^= x << 13;
     x ^= x >> 17;
     x ^= x << 5;
-    uetxl_rng_state = x;
+    _rng_state = x;
     return x;
     }
 
-static i32 rng_range(i32 min_val, i32 max_val) {
-    return min_val + (i32)(rng_next() % (u32)(max_val - min_val + 1));
+static i32 _rng_range(i32 min_val, i32 max_val) {
+    return min_val + (i32)(_rng_next() % (u32)(max_val - min_val + 1));
     }
 
 static u64 gen_unavail_mask(i32 period_num, i32 pct_chance) {
     u64 mask = 0;
     for (i32 p = 0; p < period_num; p++) {
-        if (rng_range(1, 100) <= pct_chance) {
+        if (_rng_range(1, 100) <= pct_chance) {
             mask |= (1ULL << p);
             }
         }
@@ -32,10 +32,11 @@ static u64 gen_unavail_mask(i32 period_num, i32 pct_chance) {
 
 int main(void) {
     // Tune scale here
-    i32 target_rooms    = 20;
-    i32 target_teachers = 30;
-    i32 target_courses  = 100;
-    i32 target_cohorts  = 10;
+    i32 target_rooms    = 100;
+    i32 target_teachers = 200;
+    i32 target_courses  = 500;
+    i32 target_cohorts  = 30;
+
     i32 period_per_day  = 4;
     i32 day_num         = 6;
     i32 period_num      = period_per_day * day_num;
@@ -49,22 +50,22 @@ int main(void) {
         .day_num        = day_num,
         };
     uetxl_set_desc_with_default_params(&desc);
-    desc.solver_max_iter_num = 10000;
+    desc.solver_max_iter_num = 1000;
     uetxl_init(desc);
 
     // 1. Generate Rooms (65% Normal, 25% Lab, 10% Field)
     for (i32 r = 0; r < target_rooms; r++) {
         ROOM_TYPE type  = ROOM_TYPE_NORMAL;
-        i32 cap         = rng_range(60, 120);
+        i32 cap         = _rng_range(60, 120);
 
         i32 roll = (r * 100) / target_rooms;
         if (roll >= 90) {
             type    = ROOM_TYPE_FIELD;
-            cap     = rng_range(100, 150);
+            cap     = _rng_range(100, 150);
             }
         else if (roll >= 65) {
             type    = ROOM_TYPE_LAB;
-            cap     = rng_range(40, 60);
+            cap     = _rng_range(40, 60);
             }
 
         RoomDef room = {
@@ -81,7 +82,7 @@ int main(void) {
     for (i32 t = 0; t < target_teachers; t++) {
         TeacherDef teacher = {
             .id                         = t + 1,
-            .max_period_per_day         = rng_range(2, 3),
+            .max_period_per_day         = _rng_range(2, 3),
             .unavailable_period_mask    = gen_unavail_mask(period_num, 15),
             };
         snprintf(teacher.name, sizeof(teacher.name), "T-%03d", t + 1);
@@ -91,22 +92,22 @@ int main(void) {
     // 3. Generate Courses (matching room type distribution)
     for (i32 c = 0; c < target_courses; c++) {
         ROOM_TYPE req_room  = ROOM_TYPE_NORMAL;
-        i32 students        = rng_range(40, 80);
+        i32 students        = _rng_range(40, 80);
 
-        i32 roll = rng_range(0, 99);
+        i32 roll = _rng_range(0, 99);
         if (roll >= 90) {
             req_room    = ROOM_TYPE_FIELD;
-            students    = rng_range(80, 120);
+            students    = _rng_range(80, 120);
             }
         else if (roll >= 65) {
             req_room    = ROOM_TYPE_LAB;
-            students    = rng_range(35, 50);
+            students    = _rng_range(35, 50);
             }
 
         CourseDef course = {
             .id                         = c + 1,
             .lecture_idx                = 0,
-            .teacher_idx                = rng_range(0, target_teachers - 1),
+            .teacher_idx                = _rng_range(0, target_teachers - 1),
             .required_room_mask         = req_room,
             .unavailable_period_mask    = gen_unavail_mask(period_num, 5),
             .flags                      = COURSE_FLAG_NORMAL,
@@ -135,7 +136,7 @@ int main(void) {
         CohortDef cohort = {
             .id             = k + 1,
             .course_num     = count,
-            .student_num    = rng_range(40, 65),
+            .student_num    = _rng_range(40, 65),
             };
         snprintf(cohort.name, sizeof(cohort.name), "K-%02d", k + 1);
 
