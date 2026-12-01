@@ -47,7 +47,6 @@ typedef enum {
     COURSE_FLAG_NORMAL      = 1 << 0,
     COURSE_FLAG_ELECTIVE    = 1 << 1,
     COURSE_FLAG_IMPORTANT   = 1 << 2,
-    COURSE_FLAG_HIGHFAIL    = 1 << 3,
 } COURSE_FLAG;
 
 // Defs
@@ -136,6 +135,10 @@ typedef struct {
     u64     penalty_course_on_unavailable;
     u64     penalty_cohort_courses_on_same_period;
 
+    u64     penalty_important_course_out_important_period;
+    u64     penalty_normal_course_out_important_period;
+    u64     penalty_elective_in_important_period;
+
     i32     solver_max_iter_num;
     i32     solver_tabu_tenure;
     u64     solver_seed;
@@ -158,37 +161,18 @@ static TeacherDef   uetxl_get_teacher(i32 idx);
 static CourseDef    uetxl_get_course(i32 idx);
 static CohortDef    uetxl_get_cohort(i32 idx);
 
-static void         uetxl_set_cohort_course_list(i32 idx,
-                                                 i32 *course_list_buf);
+static void         uetxl_set_cohort_course_list(i32 idx, i32 *course_list_buf);
+
+static void         uetxl_set_important_period(i32 period);
 
 // helper
 static i32  uetxl_get_day_from_period(i32 period_idx);
 static i32  uetxl_get_period_idx_in_day(i32 period_idx);
 static i32  uetxl_get_period(i32 day, i32 period_idx_in_day);
 
-static void uetxl_set_desc_with_default_penalty(UETXL_Desc *desc) {
-    desc->penalty_teacher_on_same_period        = 10000;
-    desc->penalty_teacher_on_unavailable        = 10000;
-    desc->penalty_teacher_over_max_daily        = 10000;
-    desc->penalty_room_on_same_period           = 10000;
-    desc->penalty_room_on_unavailable           = 10000;
-    desc->penalty_room_over_capacity            = 10000;
-    desc->penalty_course_at_wrong_room          = 10000;
-    desc->penalty_course_on_unavailable         = 10000;
-    desc->penalty_cohort_courses_on_same_period = 10000;
-}
-
-static void uetxl_set_desc_with_default_solver(UETXL_Desc *desc) {
-    desc->solver_max_iter_num   = 1000;
-    desc->solver_tabu_tenure    = 36;
-    desc->solver_seed           = 67;
-}
-
-static void uetxl_set_desc_with_default_params(UETXL_Desc *desc) {
-    uetxl_set_desc_with_default_penalty(desc);
-    uetxl_set_desc_with_default_solver(desc);
-}
-
+static void uetxl_set_desc_with_default_penalty(UETXL_Desc *desc);
+static void uetxl_set_desc_with_default_solver(UETXL_Desc *desc);
+static void uetxl_set_desc_with_default_params(UETXL_Desc *desc);
 
 // IMPLEMENTATION *************************************************
 #define UETXL_IMPLEMENTATION // FIXME
@@ -216,9 +200,15 @@ static u64      penalty_course_at_wrong_room            = 0;
 static u64      penalty_course_on_unavailable           = 0;
 static u64      penalty_cohort_courses_on_same_period   = 0;
 
+static u64      penalty_important_course_out_important_period   = 0;
+static u64      penalty_normal_course_out_important_period      = 0;
+static u64      penalty_elective_in_important_period            = 0;
+
 static i32      solver_max_iter_num                     = 0;
 static i32      solver_tabu_tenure                      = 0;
 static u64      rng_state                               = 0;
+
+static u64      important_period_mask                   = 0;
 
 typedef struct {
     RoomDef     *buf;
@@ -407,8 +397,7 @@ static CohortDef uetxl_get_cohort(i32 idx) {
     return cohort_def_list.buf[idx];
 }
 
-static void uetxl_set_cohort_course_list(i32 idx,
-                                         i32 *course_list_buf) {
+static void uetxl_set_cohort_course_list(i32 idx, i32 *course_list_buf) {
     assert(course_list_buf != NULL);
 
     CohortDef cohort_def = cohort_def_list.buf[idx];
@@ -422,6 +411,11 @@ static void uetxl_set_cohort_course_list(i32 idx,
     for (i32 i = 0; i < cohort_def.course_num; i++) {
         course_def_list.buf[course_list_buf[i]].cohort_idx = idx;
     }
+}
+
+static void uetxl_set_important_period(i32 period) {
+    assert(period >= 0 && period < period_num);
+    mask_set(&important_period_mask, period, 1);
 }
 
 // UETXL **********************************************************
@@ -446,9 +440,15 @@ static void uetxl_init(UETXL_Desc desc) {
     penalty_course_on_unavailable         = desc.penalty_course_on_unavailable;
     penalty_cohort_courses_on_same_period = desc.penalty_cohort_courses_on_same_period;
 
+    penalty_important_course_out_important_period = desc.penalty_important_course_out_important_period;
+    penalty_normal_course_out_important_period    = desc.penalty_normal_course_out_important_period;
+    penalty_elective_in_important_period          = desc.penalty_elective_in_important_period;
+
     solver_max_iter_num     = desc.solver_max_iter_num;
     solver_tabu_tenure      = desc.solver_tabu_tenure;
     rng_state               = desc.solver_seed > 0 ? desc.solver_seed : 67;
+
+    important_period_mask   = 0;
 
     usize room_def_list_size            = room_num * sizeof(RoomDef);
     usize teacher_def_list_size         = teacher_num * sizeof(TeacherDef);
@@ -569,6 +569,25 @@ static void uetxl_destroy(void) {
     arena_destroy(&arena);
 }
 
+static u64 get_course_important_period_penalty(u64 flags, i32 period) {
+    bool is_important_period = mask_get(important_period_mask, period);
+
+    if (!is_important_period) {
+        if (flags & COURSE_FLAG_IMPORTANT) {
+            return penalty_important_course_out_important_period;
+        }
+        if (flags & COURSE_FLAG_NORMAL) {
+            return penalty_normal_course_out_important_period;
+        }
+    } else {
+        if (flags & COURSE_FLAG_ELECTIVE) {
+            return penalty_elective_in_important_period;
+        }
+    }
+
+    return 0;
+}
+
 static void handle_cal_timetable_penalty() {
     timetable_penalty = 0;
 
@@ -665,6 +684,8 @@ static void handle_cal_timetable_penalty() {
         if (cohort_courses_num_on_period[cohort_idx][period] > 1) {
             course_penalty += penalty_cohort_courses_on_same_period;
         }
+
+        course_penalty += get_course_important_period_penalty(course.flags, period);
 
         course_penalty_list[course_idx] = course_penalty; // maybe not use
         timetable_penalty += course_penalty;
@@ -785,6 +806,9 @@ static u64 cal_new_penalty_if_reassign(i32 c, i32 old_r, i32 old_p, i32 r, i32 p
         && (course.required_room_mask & room.type) == 0) {
         new_penalty += penalty_course_at_wrong_room;
     }
+
+    new_penalty -= get_course_important_period_penalty(course.flags, old_p);
+    new_penalty += get_course_important_period_penalty(course.flags, p);
 
     return new_penalty;
 }
@@ -968,6 +992,12 @@ static u64 cal_new_penalty_if_swap(i32 c1, i32 r1, i32 p1, i32 c2, i32 r2, i32 p
         && (course2.required_room_mask & room1.type) == 0) {
         new_penalty += penalty_course_at_wrong_room;
     }
+
+    new_penalty -= get_course_important_period_penalty(course1.flags, p1);
+    new_penalty += get_course_important_period_penalty(course1.flags, p2);
+
+    new_penalty -= get_course_important_period_penalty(course2.flags, p2);
+    new_penalty += get_course_important_period_penalty(course2.flags, p1);
 
     return new_penalty;
 }
@@ -1170,6 +1200,33 @@ static i32 uetxl_get_period_idx_in_day(i32 period_idx) {
 
 static i32 uetxl_get_period(i32 day, i32 period_idx_in_day) {
     return day * period_per_day + period_idx_in_day;
+}
+
+static void uetxl_set_desc_with_default_penalty(UETXL_Desc *desc) {
+    desc->penalty_teacher_on_same_period        = 1e9;
+    desc->penalty_teacher_on_unavailable        = 1e9;
+    desc->penalty_teacher_over_max_daily        = 1e9;
+    desc->penalty_room_on_same_period           = 1e9;
+    desc->penalty_room_on_unavailable           = 1e9;
+    desc->penalty_room_over_capacity            = 1e9;
+    desc->penalty_course_at_wrong_room          = 1e9;
+    desc->penalty_course_on_unavailable         = 1e9;
+    desc->penalty_cohort_courses_on_same_period = 1e9;
+
+    desc->penalty_important_course_out_important_period = 50;
+    desc->penalty_normal_course_out_important_period    = 15;
+    desc->penalty_elective_in_important_period          = 10;
+}
+
+static void uetxl_set_desc_with_default_solver(UETXL_Desc *desc) {
+    desc->solver_max_iter_num   = 1000;
+    desc->solver_tabu_tenure    = 36;
+    desc->solver_seed           = 67;
+}
+
+static void uetxl_set_desc_with_default_params(UETXL_Desc *desc) {
+    uetxl_set_desc_with_default_penalty(desc);
+    uetxl_set_desc_with_default_solver(desc);
 }
 
 #endif
