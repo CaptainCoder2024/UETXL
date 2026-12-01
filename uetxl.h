@@ -261,6 +261,7 @@ static i32  *tabu_until_buf                     = NULL;
 
 static u64  *course_penalty_list                = NULL;
 static u64  timetable_penalty                   = 0;
+static u64  solution_penalty                    = 0;
 
 #define DECLARE_MATRIX_2D(name, buf, y)         i32 (*name)[y]  = (i32 (*)[y]) (buf)
 #define DECLARE_MASK_MATRIX_2D(name, buf, y)    u64 (*name)[y]  = (u64 (*)[y]) (buf)
@@ -609,7 +610,7 @@ static void uetxl_destroy(void) {
     arena_destroy(&arena);
 }
 
-// PENALTY HELPERS ************************************************
+// PENALTY HELPERS
 static u64 penalty_teacher_conflict(TeacherDef teacher,
                                     i32 teacher_count_on_period,
                                     i32 teacher_count_in_day,
@@ -977,81 +978,8 @@ static u64 penalty_cal_if_reassign(i32 c, i32 old_r, i32 old_p, i32 r, i32 p) {
     return new_penalty;
 }
 
-static void handle_update_timetable(i32 c, i32 old_r, i32 old_p, i32 r, i32 p) {
-    assert(c >= 0       && c < course_num);
-    assert(old_r >= 0   && old_r < room_num);
-    assert(old_p >= 0   && old_p < period_num);
-    assert(r >= 0       && r < room_num);
-    assert(p >= 0       && p < period_num);
-    assert(!(r == old_r && p == old_p));
-
-    CourseDef course    = uetxl_get_course(c);
-    i32 t               = course.teacher_idx;
-    i32 cohort          = course.cohort_idx;
-    assert(t >= 0       && t < teacher_num);
-    assert(cohort >= 0  && cohort < cohort_num);
-
-    i32 old_d           = uetxl_get_day_from_period(old_p);
-    i32 d               = uetxl_get_day_from_period(p);
-
-    DECLARE_MATRIX_2D(teacher_num_on_period,
-                      teacher_num_on_period_buf,
-                      period_num);
-    DECLARE_MATRIX_2D(room_num_on_period,
-                      room_num_on_period_buf,
-                      period_num);
-    DECLARE_MATRIX_2D(cohort_courses_num_on_period,
-                      cohort_courses_num_on_period_buf,
-                      period_num);
-    DECLARE_MATRIX_2D(teacher_period_num_in_day,
-                      teacher_period_num_in_day_buf,
-                      day_num);
-    DECLARE_MASK_MATRIX_2D(cohort_used_period_in_day,
-                           cohort_used_period_in_day_buf,
-                           day_num);
-    DECLARE_MASK_MATRIX_2D(teacher_used_period_in_day,
-                           teacher_used_period_in_day_buf,
-                           day_num);
-
-    if (p != old_p) {
-        teacher_num_on_period[t][old_p]--;
-        teacher_num_on_period[t][p]++;
-
-        cohort_courses_num_on_period[cohort][old_p]--;
-        cohort_courses_num_on_period[cohort][p]++;
-
-        i32 old_p_in_day = uetxl_get_period_idx_in_day(old_p);
-        i32 p_in_day     = uetxl_get_period_idx_in_day(p);
-
-        mask_set(&teacher_used_period_in_day[t][old_d],
-                 old_p_in_day,
-                 teacher_num_on_period[t][old_p] > 0);
-        mask_set(&teacher_used_period_in_day[t][d],
-                 p_in_day,
-                 true);
-
-        mask_set(&cohort_used_period_in_day[cohort][old_d],
-                 old_p_in_day,
-                 cohort_courses_num_on_period[cohort][old_p] > 0);
-        mask_set(&cohort_used_period_in_day[cohort][d],
-                 p_in_day,
-                 true);
-    }
-
-    if (d != old_d) {
-        teacher_period_num_in_day[t][old_d]--;
-        teacher_period_num_in_day[t][d]++;
-    }
-
-    room_num_on_period[old_r][old_p]--;
-    room_num_on_period[r][p]++;
-
-    timetable.list[c].room_idx  = r;
-    timetable.list[c].period    = p;
-}
-
 static void uetxl_solve(void) {
-    u64 solution_penalty = UINT64_MAX;
+    solution_penalty = UINT64_MAX;
 
     memset(tabu_until_buf, 0, course_num * period_num * sizeof(i32));
     DECLARE_MATRIX_2D(tabu_until,
@@ -1111,13 +1039,17 @@ static void uetxl_solve(void) {
 
         if (changed == 0) { continue; }
 
-        i32 old_r = timetable.list[best_c].room_idx;
         i32 old_p = timetable.list[best_c].period;
-
         tabu_until[best_c][old_p] = tabu_iter + solver_tabu_tenure;
 
-        handle_update_timetable(best_c, old_r, old_p, best_r, best_p);
-        timetable_penalty = best_penalty;
+        if (changed == 1) {
+            timetable.list[best_c].room_idx = best_r;
+            timetable.list[best_c].period = best_p;
+        } else {
+            assert(false);
+        }
+
+        handle_cal_timetable_penalty(); // TODO use this
 
         if (timetable_penalty < solution_penalty) {
             solution_penalty = timetable_penalty;
