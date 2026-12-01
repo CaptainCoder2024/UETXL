@@ -8,11 +8,11 @@
 static u32 rng_state = 123456789u;
 
 static u32 rng_next(void) {
-    u32 x = rng_state;
+    u32 x = uetxl_rng_state;
     x ^= x << 13;
     x ^= x >> 17;
     x ^= x << 5;
-    rng_state = x;
+    uetxl_rng_state = x;
     return x;
     }
 
