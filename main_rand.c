@@ -33,9 +33,9 @@ static u64 gen_unavail_mask(i32 period_num, i32 pct_chance) {
 int main(void) {
     // Tune scale here
     i32 target_rooms    = 100;
-    i32 target_teachers = 200;
-    i32 target_courses  = 500;
-    i32 target_cohorts  = 30;
+    i32 target_teachers = 300;
+    i32 target_courses  = 1000;
+    i32 target_cohorts  = 100;
 
     i32 period_per_day  = 4;
     i32 day_num         = 6;

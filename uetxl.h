@@ -179,8 +179,8 @@ static void uetxl_set_desc_with_default_penalty(UETXL_Desc *desc) {
 }
 
 static void uetxl_set_desc_with_default_solver(UETXL_Desc *desc) {
-    desc->solver_max_iter_num   = 10;
-    desc->solver_tabu_tenure    = 10;
+    desc->solver_max_iter_num   = 1000;
+    desc->solver_tabu_tenure    = 36;
     desc->solver_seed           = 67;
 }
 
@@ -620,60 +620,50 @@ static void handle_cal_timetable_penalty() {
         //
         u64 course_penalty = 0;
 
-        // printf("course: %d\n", course_idx);
         // teacher is on same period
         if (teacher_num_on_period[teacher_idx][period] > 1) {
             course_penalty += penalty_teacher_on_same_period;
-            // printf("teacher_on_same_period: %d %d\n", teacher_idx, period);
         }
 
         // teacher is on unavailable period
         if (mask_get(teacher.unavailable_period_mask, period)) {
             course_penalty += penalty_teacher_on_unavailable;
-            // printf("teacher_on_unavailable: %d %d\n", teacher_idx, period);
         }
 
         // teacher overwork
         if (teacher_period_num_in_day[teacher_idx][day] > teacher.max_period_per_day) {
             course_penalty += penalty_teacher_over_max_daily;
-            // printf("teacher_over_max_daily: %d %d\n", teacher_idx, day);
         }
 
         // room is on same period
         if (room_num_on_period[room_idx][period] > 1) {
             course_penalty += penalty_room_on_same_period;
-            // printf("room_on_same_period: %d %d\n", room_idx, period);
         }
 
         // room is on unavailable period
         if (mask_get(room.unavailable_period_mask, period)) {
             course_penalty += penalty_room_on_unavailable;
-            // printf("room_on_unavailable: %d %d\n", room_idx, period);
         }
 
         // room over capacity
         if (course.student_num > room.student_cap) {
             course_penalty += penalty_room_over_capacity;
-            // printf("room_over_capacity: %d %d\n", room_idx, course_idx);
         }
 
         // course at wrong room type
         if (course.required_room_mask != 0
             && (course.required_room_mask & room.type) == 0) {
             course_penalty += penalty_course_at_wrong_room;
-            // printf("course_at_wrong_room: %d %d\n", course_idx, room_idx);
         }
 
         // course is on unavailable period
         if (mask_get(course.unavailable_period_mask, period)) {
             course_penalty += penalty_course_on_unavailable;
-            // printf("course_on_unavailable: %d %d\n", course_idx, period);
         }
 
         // cohort's courses is on same period
         if (cohort_courses_num_on_period[cohort_idx][period] > 1) {
             course_penalty += penalty_cohort_courses_on_same_period;
-            // printf("cohort_courses_on_same_period: %d %d\n", cohort_idx, period);
         }
 
         course_penalty_list[course_idx] = course_penalty; // maybe not use
@@ -799,6 +789,239 @@ static u64 cal_new_penalty_if_reassign(i32 c, i32 old_r, i32 old_p, i32 r, i32 p
     return new_penalty;
 }
 
+static u64 cal_new_penalty_if_swap(i32 c1, i32 r1, i32 p1, i32 c2, i32 r2, i32 p2) {
+    assert(c1 >= 0      && c1 < course_num);
+    assert(r1 >= 0      && r1 < room_num);
+    assert(p1 >= 0      && p1 < period_num);
+    assert(c2 >= 0      && c2 < course_num);
+    assert(r2 >= 0      && r2 < room_num);
+    assert(p2 >= 0      && p2 < period_num);
+    assert(c1 != c2);
+    assert(!(r1 == r2 && p1 == p2));
+
+    CourseDef course1   = uetxl_get_course(c1);
+    i32 t1              = course1.teacher_idx;
+    i32 cohort1         = course1.cohort_idx;
+    assert(t1 >= 0      && t1 < teacher_num);
+    assert(cohort1 >= 0 && cohort1 < cohort_num);
+
+    CourseDef course2   = uetxl_get_course(c2);
+    i32 t2              = course2.teacher_idx;
+    i32 cohort2         = course2.cohort_idx;
+    assert(t2 >= 0      && t2 < teacher_num);
+    assert(cohort2 >= 0 && cohort2 < cohort_num);
+
+    TeacherDef teacher1 = uetxl_get_teacher(t1);
+    TeacherDef teacher2 = uetxl_get_teacher(t2);
+    RoomDef room1       = uetxl_get_room(r1);
+    RoomDef room2       = uetxl_get_room(r2);
+
+    i32 d1              = uetxl_get_day_from_period(p1);
+    i32 d2              = uetxl_get_day_from_period(p2);
+
+    DECLARE_MATRIX_2D(teacher_num_on_period,
+                      teacher_num_on_period_buf,
+                      period_num);
+    DECLARE_MATRIX_2D(room_num_on_period,
+                      room_num_on_period_buf,
+                      period_num);
+    DECLARE_MATRIX_2D(cohort_courses_num_on_period,
+                      cohort_courses_num_on_period_buf,
+                      period_num);
+    DECLARE_MATRIX_2D(teacher_period_num_in_day,
+                      teacher_period_num_in_day_buf,
+                      day_num);
+
+    u64 new_penalty = timetable_penalty;
+
+    if (p1 != p2) {
+        // teacher on same period
+        if (t1 != t2) {
+            if (teacher_num_on_period[t1][p1] > 1) {
+                new_penalty -= penalty_teacher_on_same_period;
+            }
+            if (teacher_num_on_period[t1][p2] + 1 > 1) {
+                new_penalty += penalty_teacher_on_same_period;
+            }
+
+            if (teacher_num_on_period[t2][p2] > 1) {
+                new_penalty -= penalty_teacher_on_same_period;
+            }
+            if (teacher_num_on_period[t2][p1] + 1 > 1) {
+                new_penalty += penalty_teacher_on_same_period;
+            }
+        }
+
+        // teacher on unavailable period
+        if (mask_get(teacher1.unavailable_period_mask, p1)) {
+            new_penalty -= penalty_teacher_on_unavailable;
+        }
+        if (mask_get(teacher1.unavailable_period_mask, p2)) {
+            new_penalty += penalty_teacher_on_unavailable;
+        }
+
+        if (mask_get(teacher2.unavailable_period_mask, p2)) {
+            new_penalty -= penalty_teacher_on_unavailable;
+        }
+        if (mask_get(teacher2.unavailable_period_mask, p1)) {
+            new_penalty += penalty_teacher_on_unavailable;
+        }
+
+        // course on unavailable period
+        if (mask_get(course1.unavailable_period_mask, p1)) {
+            new_penalty -= penalty_course_on_unavailable;
+        }
+        if (mask_get(course1.unavailable_period_mask, p2)) {
+            new_penalty += penalty_course_on_unavailable;
+        }
+
+        if (mask_get(course2.unavailable_period_mask, p2)) {
+            new_penalty -= penalty_course_on_unavailable;
+        }
+        if (mask_get(course2.unavailable_period_mask, p1)) {
+            new_penalty += penalty_course_on_unavailable;
+        }
+
+        // cohort's courses on same period
+        if (cohort1 != cohort2) {
+            if (cohort_courses_num_on_period[cohort1][p1] > 1) {
+                new_penalty -= penalty_cohort_courses_on_same_period;
+            }
+            if (cohort_courses_num_on_period[cohort1][p2] + 1 > 1) {
+                new_penalty += penalty_cohort_courses_on_same_period;
+            }
+
+            if (cohort_courses_num_on_period[cohort2][p2] > 1) {
+                new_penalty -= penalty_cohort_courses_on_same_period;
+            }
+            if (cohort_courses_num_on_period[cohort2][p1] + 1 > 1) {
+                new_penalty += penalty_cohort_courses_on_same_period;
+            }
+        }
+    }
+
+    if (d1 != d2 && t1 != t2) {
+        // teacher overwork
+        if (teacher_period_num_in_day[t1][d1] > teacher1.max_period_per_day) {
+            new_penalty -= penalty_teacher_over_max_daily;
+        }
+        if (teacher_period_num_in_day[t1][d2] + 1 > teacher1.max_period_per_day) {
+            new_penalty += penalty_teacher_over_max_daily;
+        }
+
+        if (teacher_period_num_in_day[t2][d2] > teacher2.max_period_per_day) {
+            new_penalty -= penalty_teacher_over_max_daily;
+        }
+        if (teacher_period_num_in_day[t2][d1] + 1 > teacher2.max_period_per_day) {
+            new_penalty += penalty_teacher_over_max_daily;
+        }
+    }
+
+    // room on same period
+    // just swap so that room usage is the same
+
+    // room on unavailable period
+    if (mask_get(room1.unavailable_period_mask, p1)) {
+        new_penalty -= penalty_room_on_unavailable;
+    }
+    if (mask_get(room2.unavailable_period_mask, p2)) {
+        new_penalty += penalty_room_on_unavailable;
+    }
+
+    if (mask_get(room2.unavailable_period_mask, p2)) {
+        new_penalty -= penalty_room_on_unavailable;
+    }
+    if (mask_get(room1.unavailable_period_mask, p1)) {
+        new_penalty += penalty_room_on_unavailable;
+    }
+
+    // room over capacity
+    if (course1.student_num > room1.student_cap) {
+        new_penalty -= penalty_room_over_capacity;
+    }
+    if (course1.student_num > room2.student_cap) {
+        new_penalty += penalty_room_over_capacity;
+    }
+
+    if (course2.student_num > room2.student_cap) {
+        new_penalty -= penalty_room_over_capacity;
+    }
+    if (course2.student_num > room1.student_cap) {
+        new_penalty += penalty_room_over_capacity;
+    }
+
+    // course at wrong room type
+    if (course1.required_room_mask != 0
+        && (course1.required_room_mask & room1.type) == 0) {
+        new_penalty -= penalty_course_at_wrong_room;
+    }
+    if (course1.required_room_mask != 0
+        && (course1.required_room_mask & room2.type) == 0) {
+        new_penalty += penalty_course_at_wrong_room;
+    }
+
+    if (course2.required_room_mask != 0
+        && (course2.required_room_mask & room2.type) == 0) {
+        new_penalty -= penalty_course_at_wrong_room;
+    }
+    if (course2.required_room_mask != 0
+        && (course2.required_room_mask & room1.type) == 0) {
+        new_penalty += penalty_course_at_wrong_room;
+    }
+
+    return new_penalty;
+}
+
+static void handle_update_timetable(i32 c, i32 old_r, i32 old_p, i32 r, i32 p) {
+    assert(c >= 0       && c < course_num);
+    assert(old_r >= 0   && old_r < room_num);
+    assert(old_p >= 0   && old_p < period_num);
+    assert(r >= 0       && r < room_num);
+    assert(p >= 0       && p < period_num);
+    assert(!(r == old_r && p == old_p));
+
+    CourseDef course    = uetxl_get_course(c);
+    i32 t               = course.teacher_idx;
+    i32 cohort          = course.cohort_idx;
+    assert(t >= 0       && t < teacher_num);
+    assert(cohort >= 0  && cohort < cohort_num);
+
+    i32 old_d           = uetxl_get_day_from_period(old_p);
+    i32 d               = uetxl_get_day_from_period(p);
+
+    DECLARE_MATRIX_2D(teacher_num_on_period,
+                      teacher_num_on_period_buf,
+                      period_num);
+    DECLARE_MATRIX_2D(room_num_on_period,
+                      room_num_on_period_buf,
+                      period_num);
+    DECLARE_MATRIX_2D(cohort_courses_num_on_period,
+                      cohort_courses_num_on_period_buf,
+                      period_num);
+    DECLARE_MATRIX_2D(teacher_period_num_in_day,
+                      teacher_period_num_in_day_buf,
+                      day_num);
+
+    if (p != old_p) {
+        teacher_num_on_period[t][old_p]--;
+        teacher_num_on_period[t][p]++;
+
+        cohort_courses_num_on_period[cohort][old_p]--;
+        cohort_courses_num_on_period[cohort][p]++;
+    }
+
+    if (d != old_d) {
+        teacher_period_num_in_day[t][old_d]--;
+        teacher_period_num_in_day[t][d]++;
+    }
+
+    room_num_on_period[old_r][old_p]--;
+    room_num_on_period[r][p]++;
+
+    timetable.list[c].room_idx  = r;
+    timetable.list[c].period    = p;
+}
+
 static void uetxl_solve(void) {
     u64 solution_penalty = UINT64_MAX;
 
@@ -825,9 +1048,11 @@ static void uetxl_solve(void) {
         tabu_iter < solver_max_iter_num && solution_penalty > 0;
         tabu_iter++) {
         u64 best_penalty    = UINT64_MAX;
-        i32 best_course     = 0;
-        i32 best_room       = 0;
-        i32 best_period     = 0;
+        i32 best_c          = 0;
+        i32 best_r          = 0;
+        i32 best_p          = 0;
+
+        i32 best_c2         = 0;
 
         i32 changed         = 0;
 
@@ -838,11 +1063,6 @@ static void uetxl_solve(void) {
             for (i32 r = 0; r < room_num; r++) {
                 for (i32 p = 0; p < period_num; p++) {
                     if (r == old_r && p == old_p) { continue; }
-
-                    i32 d = uetxl_get_day_from_period(p);
-
-                    timetable.list[c].room_idx   = r;
-                    timetable.list[c].period     = p;
 
                     timetable.list[c].room_idx   = r;
                     timetable.list[c].period     = p;
@@ -856,9 +1076,9 @@ static void uetxl_solve(void) {
                     if ((!is_tabu || is_aspiration) // if aspiration then it is ok even on tabu
                         && new_penalty < best_penalty) {
                         best_penalty    = new_penalty;
-                        best_course     = c;
-                        best_room       = r;
-                        best_period     = p;
+                        best_c          = c;
+                        best_r          = r;
+                        best_p          = p;
 
                         changed = 1;
                     }
@@ -869,17 +1089,58 @@ static void uetxl_solve(void) {
             timetable.list[c].period     = old_p;
         }
 
+        // try swap two courses' room/period
+        for (i32 c1 = 0; c1 < course_num - 1; c1++) {
+            i32 r1 = timetable.list[c1].room_idx;
+            i32 p1 = timetable.list[c1].period;
+            for (i32 c2 = c1 + 1; c2 < course_num; c2++) {
+                i32 r2 = timetable.list[c2].room_idx;
+                i32 p2 = timetable.list[c2].period;
+                if (r1 == r2 && p1 == p2) { continue; }
+
+                u64 new_penalty = cal_new_penalty_if_swap(c1, r1, p1, c2, r2, p2);
+
+                bool is_tabu        = tabu_until[c1][p2] > tabu_iter
+                                   || tabu_until[c2][p1] > tabu_iter;
+                bool is_aspiration  = new_penalty < solution_penalty;
+
+                if ((!is_tabu || is_aspiration)
+                    && new_penalty < best_penalty) {
+                    best_penalty    = new_penalty;
+                    best_c          = c1;
+                    best_c2         = c2;
+
+                    changed = 2;
+                }
+            }
+        }
+
         if (changed == 0) { continue; }
 
-        i32 old_period = timetable.list[best_course].period;
-        tabu_until[best_course][old_period] = tabu_iter + solver_tabu_tenure;
+        if (changed == 1) {
+            i32 old_r = timetable.list[best_c].room_idx;
+            i32 old_p = timetable.list[best_c].period;
 
-        timetable.list[best_course].room_idx = best_room;
-        timetable.list[best_course].period   = best_period;
-        handle_cal_timetable_penalty();
+            tabu_until[best_c][old_p] = tabu_iter + solver_tabu_tenure;
 
-        if (best_penalty < solution_penalty) {
-            solution_penalty = best_penalty;
+            handle_update_timetable(best_c, old_r, old_p, best_r, best_p);
+            timetable_penalty = best_penalty;
+        } else if (changed == 2) {
+            i32 r1 = timetable.list[best_c].room_idx;
+            i32 p1 = timetable.list[best_c].period;
+            i32 r2 = timetable.list[best_c2].room_idx;
+            i32 p2 = timetable.list[best_c2].period;
+
+            tabu_until[best_c][p1]  = tabu_iter + solver_tabu_tenure;
+            tabu_until[best_c2][p2] = tabu_iter + solver_tabu_tenure;
+
+            handle_update_timetable(best_c,  r1, p1, r2, p2);
+            handle_update_timetable(best_c2, r2, p2, r1, p1);
+            timetable_penalty = best_penalty;
+        }
+
+        if (timetable_penalty < solution_penalty) {
+            solution_penalty = timetable_penalty;
             memcpy(solution_timetable.list,
                    timetable.list,
                    timetable.len * sizeof(TimetableEntry));
