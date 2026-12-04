@@ -22,30 +22,27 @@
         <div>
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="font-bold text-lg leading-tight text-slate-900">Xếp Thời Khóa Biểu Tự Động</h1>
-            <span id="backendBadge" class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+            <!-- <span id="backendBadge" class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
               Chế độ file JSON
-            </span>
+            </span> -->
           </div>
-          <p id="currentFileLabel" class="text-xs text-slate-500">Đang dùng: Dữ liệu mẫu (chưa lưu file JSON)</p>
+          <p id="currentFileLabel" class="text-xs text-slate-500">Đang dùng: Dữ liệu mẫu</p>
         </div>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
         <label class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer shadow-2xs">
-          📂 Mở file JSON
+          📂 Mở file
           <input type="file" accept=".json,application/json" class="hidden" onchange="importJSON(event)" />
         </label>
         <button onclick="exportJSON()" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-blue-600 text-blue-700 bg-blue-50 hover:bg-blue-100">
-          💾 Lưu file JSON
+          💾 Lưu file
         </button>
         <button onclick="loadSampleData()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50">
           Dữ liệu mẫu
         </button>
         <button onclick="clearAllData()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50">
           Tạo mới trống
-        </button>
-        <button onclick="recompileC()" title="Biên dịch lại bộ xếp lịch nếu vừa sửa mã C" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100">
-          Cập nhật bộ giải
         </button>
         <button onclick="runSolve()" id="btnSolve" class="px-4 py-2 text-sm font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-sm flex items-center gap-1.5">
           <span>▶ Chạy Xếp Lịch</span>
@@ -61,7 +58,7 @@
           <input id="datasetNameInput" type="text" onchange="state.dataset_name = this.value.trim() || 'Bộ dữ liệu JSON'; updateFileLabel();"
                  placeholder="VD: Thời khóa biểu học kỳ 1..." class="border border-slate-300 rounded-lg px-2.5 py-1 bg-white w-72" />
         </div>
-        <span class="text-slate-500">Dữ liệu lưu &amp; đọc trực tiếp qua file <b>.json</b></span>
+        <!-- <span class="text-slate-500">Dữ liệu lưu &amp; đọc trực tiếp qua file <b>.json</b></span> -->
       </div>
     </div>
 
@@ -78,13 +75,13 @@
   </header>
 
   <main class="max-w-7xl w-full mx-auto px-4 py-6 flex-1 space-y-4">
-    <div class="bg-white border border-slate-200 rounded-xl p-3.5 text-xs text-slate-600 flex flex-wrap items-center gap-x-5 gap-y-1">
-      <span><b>Bước 1:</b> Bấm <b>📂 Mở file JSON</b> hoặc tự nhập ở các tab.</span>
+    <!-- <div class="bg-white border border-slate-200 rounded-xl p-3.5 text-xs text-slate-600 flex flex-wrap items-center gap-x-5 gap-y-1">
+      <span><b>Bước 1:</b> Bấm <b>📂 Mở file</b> hoặc tự nhập ở các tab.</span>
       <span><b>Bước 2:</b> Chỉnh <b>Thông số bộ giải</b> nếu cần và bấm <b>✓ Cập nhật thông số bộ giải</b>.</span>
-      <span><b>Bước 3:</b> Bấm <b>▶ Chạy Xếp Lịch</b> để sắp xếp, xuất CSV hoặc <b>💾 Lưu file JSON</b>.</span>
-    </div>
+      <span><b>Bước 3:</b> Bấm <b>▶ Chạy Xếp Lịch</b>, bấm <b>📊 Xem chỉ số phân tích</b>, xuất CSV hoặc <b>💾 Lưu file</b>.</span>
+    </div> -->
 
-    <div id="statusBox" class="hidden p-3.5 rounded-xl text-sm border"></div>
+    <!-- <div id="statusBox" class="hidden p-3.5 rounded-xl text-sm border"></div> -->
 
     <!-- TAB 1: THỜI KHÓA BIỂU -->
     <section id="view-timetable" class="space-y-4">
@@ -105,15 +102,28 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-4">
-          <div class="text-right">
-            <div class="text-xs text-slate-500">Tổng điểm phạt</div>
-            <div id="penaltyDisplay" class="font-mono font-bold text-lg text-slate-800">—</div>
-          </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button id="btnToggleStats" onclick="toggleStatsPanel()" class="px-3.5 py-2 text-xs font-semibold rounded-lg border border-blue-600 text-blue-700 bg-blue-50 hover:bg-blue-100">
+            📊 Xem chỉ số phân tích
+          </button>
           <button onclick="exportCSV()" class="px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 hover:bg-slate-50">
             Tải bảng CSV
           </button>
         </div>
+      </div>
+
+      <!-- Bảng hiển thị các chỉ số phân tích từ penalty -->
+      <div id="statsPanel" class="hidden bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+          <div>
+            <h3 class="font-bold text-sm text-slate-900">Các chỉ số phân tích kết quả xếp lịch</h3>
+            <p class="text-xs text-slate-500">Thống kê số lần gặp từng tiêu chí ràng buộc &amp; mức phạt tương ứng</p>
+          </div>
+          <button onclick="toggleStatsPanel(false)" class="text-xs text-slate-500 hover:text-slate-800 px-2 py-1 rounded hover:bg-slate-100">
+            Thu gọn ✕
+          </button>
+        </div>
+        <div id="statsGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 text-xs"></div>
       </div>
 
       <div class="flex flex-wrap items-center gap-4 text-xs text-slate-600 px-1">
@@ -243,7 +253,6 @@
             </div>
           </div>
 
-          <!-- Lưới chọn ca trọng điểm giống lưới chọn lịch bận -->
           <div id="importantPeriodsGridWrap" class="pt-1"></div>
         </div>
 
@@ -310,7 +319,6 @@
               <th class="p-3">Thời gian</th>
               <th class="p-3">Tên bộ dữ liệu</th>
               <th class="p-3">Số tiết xếp</th>
-              <th class="p-3">Điểm phạt</th>
               <th class="p-3 text-right">Thao tác</th>
             </tr>
           </thead>
@@ -363,6 +371,25 @@ const HARD_PENALTY_KEYS = [
   "penalty_cohort_courses_on_same_period"
 ];
 
+const PENALTY_STAT_DEFS = [
+  { key: "teacher_same_period", cfgKey: "penalty_teacher_on_same_period", fallbackCfgKey: "teacher_same_period_penalty", label: "GV trùng thời điểm", hard: true },
+  { key: "teacher_on_unavailable", cfgKey: "penalty_teacher_on_unavailable", fallbackCfgKey: "teacher_unavailable_penalty", label: "GV vào ca bận", hard: true },
+  { key: "teacher_over_max_daily", cfgKey: "penalty_teacher_over_max_daily", label: "GV vượt ca / ngày", hard: true },
+  { key: "room_same_period", cfgKey: "penalty_room_on_same_period", fallbackCfgKey: "room_same_period_penalty", label: "Phòng trùng ca", hard: true },
+  { key: "room_on_unavailable", cfgKey: "penalty_room_on_unavailable", fallbackCfgKey: "room_unavailable_penalty", label: "Phòng vào ca bận", hard: true },
+  { key: "room_over_capacity", cfgKey: "penalty_room_over_capacity", label: "Phòng quá sức chứa", hard: true },
+  { key: "course_at_wrong_room", cfgKey: "penalty_course_at_wrong_room", fallbackCfgKey: "course_wrong_room_penalty", label: "Môn sai loại phòng", hard: true },
+  { key: "course_on_unavailable", cfgKey: "penalty_course_on_unavailable", label: "Môn vào ca bận", hard: true },
+  { key: "cohort_courses_on_same_period", cfgKey: "penalty_cohort_courses_on_same_period", label: "Môn / lớp trùng ca", hard: true },
+  { key: "important_course_out_important_period", cfgKey: "penalty_important_course_out_important_period", label: "Môn quan trọng lệch ca", hard: false },
+  { key: "normal_course_out_important_period", cfgKey: "penalty_normal_course_out_important_period", label: "Môn thường ngoài ca chính", hard: false },
+  { key: "elective_in_important_period", cfgKey: "penalty_elective_in_important_period", label: "Tự chọn vào ca chính", hard: false },
+  { key: "cohort_large_idle_gap_in_day", cfgKey: "penalty_cohort_large_idle_gap_in_day", label: "Lớp trống tiết nhiều", hard: false },
+  { key: "cohort_large_continuous_period_in_day", cfgKey: "penalty_cohort_large_continuous_period_in_day", label: "Lớp học liên tiếp nhiều", hard: false },
+  { key: "teacher_large_idle_gap_in_day", cfgKey: "penalty_teacher_large_idle_gap_in_day", label: "GV trống tiết nhiều", hard: false },
+  { key: "teacher_large_continuous_period_in_day", cfgKey: "penalty_teacher_large_continuous_period_in_day", label: "GV dạy liên tiếp nhiều", hard: false }
+];
+
 function applyHardPenaltyToConfig(cfg, val) {
   const n = Number.isFinite(Number(val)) ? Number(val) : 1000000000;
   HARD_PENALTY_KEYS.forEach(k => { cfg[k] = n; });
@@ -403,7 +430,8 @@ let state = {
   file_name: null,
   dataset_name: "Dữ liệu mẫu",
   config: getDefaultConfig(),
-  rooms: [], teachers: [], courses: [], cohorts: [], timetable: null
+  rooms: [], teachers: [], courses: [], cohorts: [], timetable: null,
+  statsVisible: false
 };
 
 let historyCache = [];
@@ -412,7 +440,7 @@ function updateFileLabel() {
   const el = document.getElementById("currentFileLabel");
   el.innerHTML = state.file_name
     ? `Đang mở file: <b>${state.file_name}</b> — Tên bộ dữ liệu: <b>${state.dataset_name}</b>`
-    : `Đang dùng: <b>${state.dataset_name}</b> (chưa chọn file JSON)`;
+    : `Đang dùng: <b>${state.dataset_name}</b>`;
 }
 
 function loadSampleData() {
@@ -445,9 +473,10 @@ function loadSampleData() {
     { id: 2, name: "K68-CN2", student_num: 40, course_list: [1, 2, 3] }
   ];
   state.timetable = null;
+  state.statsVisible = false;
   updateFileLabel();
   refreshAll();
-  showStatus("Đã nạp dữ liệu mẫu. Bạn có thể bấm '📂 Mở file JSON' để tải file dữ liệu riêng hoặc bấm '▶ Chạy Xếp Lịch'.", "info");
+  showStatus("Đã nạp dữ liệu mẫu. Bạn có thể bấm '📂 Mở file' để tải file dữ liệu riêng hoặc bấm '▶ Chạy Xếp Lịch'.", "info");
 }
 
 function clearAllData() {
@@ -459,6 +488,7 @@ function clearAllData() {
   state.courses = [];
   state.cohorts = [];
   state.timetable = null;
+  state.statsVisible = false;
   updateFileLabel();
   refreshAll();
   showStatus("Đã tạo bộ dữ liệu trống. Hãy thêm Phòng học, Giảng viên, Môn học và Lớp học.", "info");
@@ -490,7 +520,7 @@ async function checkBackendHealth() {
     const res = await fetch(`${API_BASE}/api/health`);
     const data = await res.json();
     if (res.ok && data.ok) {
-      badge.textContent = "Sẵn sàng (Chế độ file JSON)";
+      badge.textContent = "Sẵn sàng";
       badge.className = "text-xs font-medium px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800";
       return;
     }
@@ -507,13 +537,12 @@ async function loadHistory() {
     historyCache = data.items || [];
     document.getElementById("cnt-history").textContent = historyCache.length;
     document.getElementById("historyTable").innerHTML = historyCache.length === 0
-      ? `<tr><td colspan="5" class="p-6 text-center text-slate-400">Chưa có lần xếp lịch nào trong lịch sử JSON.</td></tr>`
+      ? `<tr><td colspan="4" class="p-6 text-center text-slate-400">Chưa có lần xếp lịch nào trong lịch sử JSON.</td></tr>`
       : historyCache.map((h, idx) => `
           <tr class="hover:bg-slate-50">
             <td class="p-3 font-mono text-xs text-slate-600">${(h.created_at || "").replace("T", " ").slice(0, 19)}</td>
             <td class="p-3 font-medium">${h.dataset_name || "Dữ liệu JSON"}</td>
             <td class="p-3">${(h.entries || []).length} tiết</td>
-            <td class="p-3 font-mono font-semibold ${Number(h.penalty) > 0 ? "text-red-600" : "text-emerald-600"}">${Number(h.penalty || 0).toLocaleString()}</td>
             <td class="p-3 text-right space-x-2">
               <button onclick="viewHistoryItem(${idx})" class="text-blue-600 hover:underline">Mở lại</button>
               <button onclick="deleteHistoryItem('${h.id}')" class="text-red-600 hover:underline">Xóa</button>
@@ -527,7 +556,7 @@ function viewHistoryItem(idx) {
   const item = historyCache[idx];
   if (!item) return;
   if (item.config) state.config = { ...getDefaultConfig(), ...item.config };
-  state.timetable = { penalty: item.penalty ?? 0, entries: item.entries || [] };
+  state.timetable = { entries: item.entries || [], stats: item.stats || null };
   switchTab("timetable");
   refreshAll();
   showStatus(`Đang xem lại kết quả: "${item.dataset_name || "Bản lưu"}".`, "info");
@@ -548,6 +577,189 @@ async function clearHistory() {
       showStatus("Đã xóa toàn bộ lịch sử chạy.", "success");
     }
   } catch {}
+}
+
+function computeClientStats(entries) {
+  const st = {
+    teacher_same_period: 0,
+    teacher_on_unavailable: 0,
+    teacher_over_max_daily: 0,
+    room_same_period: 0,
+    room_on_unavailable: 0,
+    room_over_capacity: 0,
+    course_at_wrong_room: 0,
+    course_on_unavailable: 0,
+    cohort_courses_on_same_period: 0,
+    important_course_out_important_period: 0,
+    normal_course_out_important_period: 0,
+    elective_in_important_period: 0,
+    cohort_large_idle_gap_in_day: 0,
+    cohort_large_continuous_period_in_day: 0,
+    teacher_large_idle_gap_in_day: 0,
+    teacher_large_continuous_period_in_day: 0
+  };
+  if (!Array.isArray(entries) || entries.length === 0) return st;
+
+  const cfg = state.config || {};
+  const ppd = Math.max(1, Number(cfg.period_per_day || 4));
+  const impSet = new Set(Array.isArray(cfg.important_periods) ? cfg.important_periods.map(Number) : []);
+  const gapThresh = Math.max(1, Number(cfg.solver_large_gap_period_num || 2));
+  const contThresh = Math.max(1, Number(cfg.solver_large_continuous_period_num || 3));
+
+  const courseToCohort = {};
+  (state.cohorts || []).forEach((ch, chIdx) => {
+    (ch.course_list || []).forEach(cIdx => { courseToCohort[Number(cIdx)] = chIdx; });
+  });
+
+  const tOnP = {}, rOnP = {}, chOnP = {}, tInD = {};
+  const tDaySlots = {}, chDaySlots = {};
+
+  entries.forEach(e => {
+    const c = state.courses[e.course_idx];
+    const r = state.rooms[e.room_idx];
+    if (!c || !r) return;
+    const tIdx = Number(c.teacher_idx ?? 0);
+    const chIdx = courseToCohort[Number(e.course_idx)];
+    const p = Number(e.period);
+    const d = Math.floor(p / ppd);
+    const pInD = p % ppd;
+
+    tOnP[`${tIdx}_${p}`] = (tOnP[`${tIdx}_${p}`] || 0) + 1;
+    rOnP[`${e.room_idx}_${p}`] = (rOnP[`${e.room_idx}_${p}`] || 0) + 1;
+    tInD[`${tIdx}_${d}`] = (tInD[`${tIdx}_${d}`] || 0) + 1;
+
+    tDaySlots[`${tIdx}_${d}`] = tDaySlots[`${tIdx}_${d}`] || new Set();
+    tDaySlots[`${tIdx}_${d}`].add(pInD);
+
+    if (chIdx !== undefined) {
+      chOnP[`${chIdx}_${p}`] = (chOnP[`${chIdx}_${p}`] || 0) + 1;
+      chDaySlots[`${chIdx}_${d}`] = chDaySlots[`${chIdx}_${d}`] || new Set();
+      chDaySlots[`${chIdx}_${d}`].add(pInD);
+    }
+  });
+
+  entries.forEach(e => {
+    const c = state.courses[e.course_idx];
+    const r = state.rooms[e.room_idx];
+    if (!c || !r) return;
+    const tIdx = Number(c.teacher_idx ?? 0);
+    const t = state.teachers[tIdx];
+    const chIdx = courseToCohort[Number(e.course_idx)];
+    const p = Number(e.period);
+    const d = Math.floor(p / ppd);
+
+    if (tOnP[`${tIdx}_${p}`] > 1) st.teacher_same_period++;
+    if (t && ((BigInt(t.unavailable_period_mask || 0) >> BigInt(p)) & 1n) === 1n) st.teacher_on_unavailable++;
+    const maxPpd = t && Number(t.max_period_per_day) > 0 ? Number(t.max_period_per_day) : ppd;
+    if (tInD[`${tIdx}_${d}`] > maxPpd) st.teacher_over_max_daily++;
+
+    if (rOnP[`${e.room_idx}_${p}`] > 1) st.room_same_period++;
+    if (((BigInt(r.unavailable_period_mask || 0) >> BigInt(p)) & 1n) === 1n) st.room_on_unavailable++;
+    if (Number(c.student_num || 0) > Number(r.student_cap || 0)) st.room_over_capacity++;
+
+    if (Number(c.required_room_mask || 0) !== 0 && (Number(c.required_room_mask) & Number(r.type || 1)) === 0) {
+      st.course_at_wrong_room++;
+    }
+    if (((BigInt(c.unavailable_period_mask || 0) >> BigInt(p)) & 1n) === 1n) st.course_on_unavailable++;
+
+    if (chIdx !== undefined && chOnP[`${chIdx}_${p}`] > 1) st.cohort_courses_on_same_period++;
+
+    const flags = Number(c.flags || 1);
+    if (!impSet.has(p)) {
+      if ((flags & 4) !== 0) st.important_course_out_important_period++;
+      if ((flags & 1) !== 0) st.normal_course_out_important_period++;
+    } else {
+      if ((flags & 2) !== 0) st.elective_in_important_period++;
+    }
+  });
+
+  function scanSlots(slotMap, gapKey, contKey) {
+    Object.values(slotMap).forEach(setObj => {
+      if (!setObj || setObj.size === 0) return;
+      const arr = Array.from(setObj).sort((a, b) => a - b);
+      const first = arr[0], last = arr[arr.length - 1];
+      let gap = 0;
+      for (let s = first + 1; s < last; s++) {
+        if (!setObj.has(s)) {
+          gap++;
+          if (gap >= gapThresh) { st[gapKey]++; break; }
+        } else gap = 0;
+      }
+      let cont = 0;
+      for (let s = first; s <= last; s++) {
+        if (setObj.has(s)) {
+          cont++;
+          if (cont >= contThresh) { st[contKey]++; break; }
+        } else cont = 0;
+      }
+    });
+  }
+
+  scanSlots(chDaySlots, "cohort_large_idle_gap_in_day", "cohort_large_continuous_period_in_day");
+  scanSlots(tDaySlots, "teacher_large_idle_gap_in_day", "teacher_large_continuous_period_in_day");
+
+  return st;
+}
+
+function getEffectiveStats() {
+  if (!state.timetable) return null;
+  if (state.timetable.stats && typeof state.timetable.stats === "object") {
+    return state.timetable.stats;
+  }
+  return computeClientStats(state.timetable.entries || []);
+}
+
+function toggleStatsPanel(forceVal = null) {
+  if (!state.timetable) {
+    showStatus("Hãy bấm '▶ Chạy Xếp Lịch' trước để có dữ liệu phân tích chỉ số.", "info");
+    return;
+  }
+  state.statsVisible = typeof forceVal === "boolean" ? forceVal : !state.statsVisible;
+  renderStatsPanel();
+}
+
+function renderStatsPanel() {
+  const panel = document.getElementById("statsPanel");
+  const grid = document.getElementById("statsGrid");
+  const btn = document.getElementById("btnToggleStats");
+
+  if (!state.timetable) {
+    panel.classList.add("hidden");
+    btn.classList.remove("bg-blue-600", "text-white");
+    btn.classList.add("bg-blue-50", "text-blue-700");
+    return;
+  }
+
+  panel.classList.toggle("hidden", !state.statsVisible);
+  if (state.statsVisible) {
+    btn.classList.remove("bg-blue-50", "text-blue-700");
+    btn.classList.add("bg-blue-600", "text-white");
+  } else {
+    btn.classList.remove("bg-blue-600", "text-white");
+    btn.classList.add("bg-blue-50", "text-blue-700");
+  }
+
+  const stats = getEffectiveStats() || {};
+  const cfg = state.config || {};
+
+  grid.innerHTML = PENALTY_STAT_DEFS.map(def => {
+    const count = Number(stats[def.key] || 0);
+    const unitPenalty = Number(cfg[def.cfgKey] ?? (def.fallbackCfgKey ? cfg[def.fallbackCfgKey] : 0) ?? 0);
+    const subPenalty = count * unitPenalty;
+    const badgeClass = count > 0
+      ? (def.hard ? "bg-red-50 border-red-300 text-red-900" : "bg-amber-50 border-amber-300 text-amber-900")
+      : "bg-slate-50 border-slate-200 text-slate-700";
+
+    return `
+      <div class="p-2.5 rounded-lg border ${badgeClass}">
+        <div class="font-medium truncate" title="${def.label}">${def.label}</div>
+        <div class="mt-1 flex items-baseline justify-between gap-2">
+          <span class="font-mono font-bold text-base">${count.toLocaleString()}</span>
+          <span class="font-mono text-[11px] opacity-80">phạt: ${subPenalty.toLocaleString()}</span>
+        </div>
+      </div>
+    `;
+  }).join("");
 }
 
 async function runSolve() {
@@ -581,10 +793,11 @@ async function runSolve() {
       showStatus(data.error || "Không thể xếp lịch.", "error");
     } else {
       state.timetable = data;
+      state.statsVisible = true;
       switchTab("timetable");
       renderTimetable();
       await loadHistory();
-      showStatus(`Đã xếp lịch xong (${data.entries.length} tiết). Tổng điểm phạt: ${Number(data.penalty).toLocaleString()}`, data.penalty > 0 ? "info" : "success");
+      showStatus(`Đã xếp lịch xong (${data.entries.length} tiết). Bấm "📊 Xem chỉ số phân tích" để mở/thu gọn các chỉ số.`, "success");
     }
   } catch {
     showStatus("Không kết nối được tới Backend (http://127.0.0.1:8001). Hãy kiểm tra terminal chạy server.py.", "error");
@@ -594,35 +807,18 @@ async function runSolve() {
   }
 }
 
-async function recompileC() {
-  try {
-    const res = await fetch(`${API_BASE}/api/compile`, { method: "POST" });
-    const data = await res.json();
-    if (data.ok) {
-      showStatus("Đã biên dịch lại bộ xếp lịch thành công.", "success");
-    } else {
-      showStatus("Lỗi biên dịch:\n" + data.error, "error");
-    }
-  } catch {
-    showStatus("Không kết nối được tới Backend.", "error");
-  }
-}
-
 function renderTimetable() {
   const grid = document.getElementById("timetableGrid");
   const mode = document.getElementById("viewMode").value;
   const targetIdx = parseInt(document.getElementById("filterTarget").value || "0", 10);
   const { day_num, period_per_day } = state.config;
 
-  const penaltyEl = document.getElementById("penaltyDisplay");
+  renderStatsPanel();
+
   if (!state.timetable) {
-    penaltyEl.textContent = "Chưa chạy";
-    grid.innerHTML = `<tr><td class="p-8 text-center text-slate-400">Mở file JSON hoặc nhập dữ liệu, sau đó bấm <b>"▶ Chạy Xếp Lịch"</b>.</td></tr>`;
+    grid.innerHTML = `<tr><td class="p-8 text-center text-slate-400">Mở file hoặc nhập dữ liệu, sau đó bấm <b>"▶ Chạy Xếp Lịch"</b>.</td></tr>`;
     return;
   }
-
-  penaltyEl.textContent = Number(state.timetable.penalty).toLocaleString();
-  penaltyEl.className = "font-mono font-bold text-lg " + (state.timetable.penalty > 0 ? "text-red-600" : "text-emerald-600");
 
   const roomUsage = {};
   const teacherUsage = {};
@@ -862,7 +1058,7 @@ function refreshAll() {
   syncConfigInputs();
 
   document.getElementById("roomsTable").innerHTML = state.rooms.length === 0
-    ? `<tr><td colspan="7" class="p-6 text-center text-slate-400">Chưa có phòng học. Bấm <b>"+ Thêm phòng học"</b> hoặc mở file JSON.</td></tr>`
+    ? `<tr><td colspan="7" class="p-6 text-center text-slate-400">Chưa có phòng học. Bấm <b>"+ Thêm phòng học"</b> hoặc mở file.</td></tr>`
     : state.rooms.map((r, i) => `
       <tr class="hover:bg-slate-50">
         <td class="p-3 text-xs text-slate-500">${i + 1}</td><td class="p-3">${r.id}</td><td class="p-3 font-semibold">${r.name}</td>
@@ -876,7 +1072,7 @@ function refreshAll() {
     `).join("");
 
   document.getElementById("teachersTable").innerHTML = state.teachers.length === 0
-    ? `<tr><td colspan="6" class="p-6 text-center text-slate-400">Chưa có giảng viên. Bấm <b>"+ Thêm giảng viên"</b> hoặc mở file JSON.</td></tr>`
+    ? `<tr><td colspan="6" class="p-6 text-center text-slate-400">Chưa có giảng viên. Bấm <b>"+ Thêm giảng viên"</b> hoặc mở file.</td></tr>`
     : state.teachers.map((t, i) => `
       <tr class="hover:bg-slate-50">
         <td class="p-3 text-xs text-slate-500">${i + 1}</td><td class="p-3">${t.id}</td><td class="p-3 font-semibold">${t.name}</td>
@@ -889,7 +1085,7 @@ function refreshAll() {
     `).join("");
 
   document.getElementById("coursesTable").innerHTML = state.courses.length === 0
-    ? `<tr><td colspan="7" class="p-6 text-center text-slate-400">Chưa có môn học. Bấm <b>"+ Thêm môn học"</b> hoặc mở file JSON.</td></tr>`
+    ? `<tr><td colspan="7" class="p-6 text-center text-slate-400">Chưa có môn học. Bấm <b>"+ Thêm môn học"</b> hoặc mở file.</td></tr>`
     : state.courses.map((c, i) => {
       const t = state.teachers[c.teacher_idx];
       const flagLabels = COURSE_FLAGS.filter(f => (c.flags & f.val) !== 0).map(f => f.label).join(", ");
@@ -909,7 +1105,7 @@ function refreshAll() {
     }).join("");
 
   document.getElementById("cohortsTable").innerHTML = state.cohorts.length === 0
-    ? `<tr><td colspan="5" class="p-6 text-center text-slate-400">Chưa có lớp học. Bấm <b>"+ Thêm lớp học"</b> hoặc mở file JSON.</td></tr>`
+    ? `<tr><td colspan="5" class="p-6 text-center text-slate-400">Chưa có lớp học. Bấm <b>"+ Thêm lớp học"</b> hoặc mở file.</td></tr>`
     : state.cohorts.map((ch, i) => {
       const cNames = ch.course_list.map(idx => state.courses[idx]?.name || `Môn #${idx + 1}`).join(", ");
       return `
@@ -1137,6 +1333,7 @@ function importJSON(e) {
       state.courses = Array.isArray(parsed.courses) ? parsed.courses : [];
       state.cohorts = Array.isArray(parsed.cohorts) ? parsed.cohorts : [];
       state.timetable = null;
+      state.statsVisible = false;
       document.getElementById("datasetNameInput").value = state.dataset_name;
       updateFileLabel();
       refreshAll();
