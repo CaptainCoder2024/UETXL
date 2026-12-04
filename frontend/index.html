@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Xếp Thời Khóa Biểu UET</title>
+  <title>Xếp Thời Khóa Biểu UETXL (File JSON)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     .tab-active { border-bottom: 2px solid #2563eb; color: #2563eb; font-weight: 600; }
@@ -22,29 +22,29 @@
         <div>
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="font-bold text-lg leading-tight text-slate-900">Xếp Thời Khóa Biểu Tự Động</h1>
-            <span id="mongoBadge" class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
-              Đang kiểm tra kết nối...
+            <span id="backendBadge" class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+              Chế độ file JSON
             </span>
           </div>
-          <p class="text-xs text-slate-500">Nhập dữ liệu bằng tay hoặc lấy từ MongoDB, sau đó bấm <b>Chạy Xếp Lịch</b></p>
+          <p id="currentFileLabel" class="text-xs text-slate-500">Đang dùng: Dữ liệu mẫu (chưa lưu file JSON)</p>
         </div>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
+        <label class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer shadow-2xs">
+          📂 Mở file JSON
+          <input type="file" accept=".json,application/json" class="hidden" onchange="importJSON(event)" />
+        </label>
+        <button onclick="exportJSON()" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-blue-600 text-blue-700 bg-blue-50 hover:bg-blue-100">
+          💾 Lưu file JSON
+        </button>
         <button onclick="loadSampleData()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50">
-          Dùng dữ liệu mẫu
+          Dữ liệu mẫu
         </button>
         <button onclick="clearAllData()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50">
-          Tạo bảng trống
+          Tạo mới trống
         </button>
-        <label class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 cursor-pointer">
-          Mở file JSON
-          <input type="file" accept=".json" class="hidden" onchange="importJSON(event)" />
-        </label>
-        <button onclick="exportJSON()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50">
-          Lưu file JSON
-        </button>
-        <button onclick="recompileC()" title="Biên dịch lại bộ xếp lịch nếu vừa sửa mã nguồn" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100">
+        <button onclick="recompileC()" title="Biên dịch lại bộ xếp lịch nếu vừa sửa mã C" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100">
           Cập nhật bộ giải
         </button>
         <button onclick="runSolve()" id="btnSolve" class="px-4 py-2 text-sm font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-sm flex items-center gap-1.5">
@@ -53,54 +53,37 @@
       </div>
     </div>
 
-    <!-- Thanh quản lý dữ liệu MongoDB -->
-    <div class="bg-blue-50/60 border-t border-slate-200">
-      <div class="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+    <!-- Tên bộ dữ liệu -->
+    <div class="bg-slate-50 border-t border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="font-semibold text-slate-700">Kho dữ liệu (MongoDB):</span>
-          <select id="datasetSelect" onchange="onSelectDataset(this.value)" class="border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white min-w-[210px]">
-            <option value="">-- Nhập mới / Chưa chọn --</option>
-          </select>
-          <input id="datasetNameInput" type="text" placeholder="Đặt tên bộ dữ liệu (VD: Học kỳ 1 - K68)..." class="border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white w-56" />
-          <button onclick="saveDataset(false)" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-medium hover:bg-emerald-700">
-            Lưu bộ này
-          </button>
-          <button onclick="saveDataset(true)" class="px-3 py-1.5 rounded-lg border border-emerald-600 text-emerald-700 bg-white font-medium hover:bg-emerald-50">
-            Lưu thành bản mới
-          </button>
-          <button onclick="deleteCurrentDataset()" class="px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 bg-white hover:bg-red-50">
-            Xóa bộ đang chọn
-          </button>
+          <span class="font-semibold text-slate-700">Tên bộ dữ liệu:</span>
+          <input id="datasetNameInput" type="text" onchange="state.dataset_name = this.value.trim() || 'Bộ dữ liệu JSON'; updateFileLabel();"
+                 placeholder="VD: Thời khóa biểu học kỳ 1..." class="border border-slate-300 rounded-lg px-2.5 py-1 bg-white w-72" />
         </div>
-        <button onclick="refreshMongoLists()" class="text-blue-700 hover:underline font-medium">
-          ↻ Tải lại danh sách
-        </button>
+        <span class="text-slate-500">Dữ liệu lưu &amp; đọc trực tiếp qua file <b>.json</b></span>
       </div>
     </div>
 
-    <!-- Điều hướng các bước -->
+    <!-- Điều hướng các tab -->
     <div class="max-w-7xl mx-auto px-4 flex gap-5 text-sm text-slate-600 overflow-x-auto">
       <button onclick="switchTab('timetable')" id="tab-timetable" class="py-2.5 tab-active whitespace-nowrap">Kết quả Thời khóa biểu</button>
       <button onclick="switchTab('rooms')" id="tab-rooms" class="py-2.5 whitespace-nowrap">Phòng học (<span id="cnt-rooms">0</span>)</button>
       <button onclick="switchTab('teachers')" id="tab-teachers" class="py-2.5 whitespace-nowrap">Giảng viên (<span id="cnt-teachers">0</span>)</button>
       <button onclick="switchTab('courses')" id="tab-courses" class="py-2.5 whitespace-nowrap">Môn học (<span id="cnt-courses">0</span>)</button>
       <button onclick="switchTab('cohorts')" id="tab-cohorts" class="py-2.5 whitespace-nowrap">Lớp học (<span id="cnt-cohorts">0</span>)</button>
-      <button onclick="switchTab('config')" id="tab-config" class="py-2.5 whitespace-nowrap">Số ngày &amp; Ca học</button>
-      <button onclick="switchTab('history')" id="tab-history" class="py-2.5 whitespace-nowrap">Lịch sử xếp lịch (<span id="cnt-history">0</span>)</button>
+      <button onclick="switchTab('config')" id="tab-config" class="py-2.5 whitespace-nowrap">Thông số bộ giải</button>
+      <button onclick="switchTab('history')" id="tab-history" class="py-2.5 whitespace-nowrap">Lịch sử chạy (<span id="cnt-history">0</span>)</button>
     </div>
   </header>
 
   <main class="max-w-7xl w-full mx-auto px-4 py-6 flex-1 space-y-4">
-    <!-- Hộp hướng dẫn nhanh cho người mới -->
-    <div class="bg-white border border-slate-200 rounded-xl p-3.5 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
-        <span><b>Bước 1:</b> Nhập Phòng, Giảng viên, Môn học, Lớp học (hoặc chọn dữ liệu có sẵn từ MongoDB).</span>
-        <span><b>Bước 2:</b> Bấm <b>▶ Chạy Xếp Lịch</b> để tự động sắp xếp.</span>
-        <span><b>Bước 3:</b> Xem bảng lịch, lọc theo lớp/GV/phòng hoặc tải file CSV.</span>
-      </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-3.5 text-xs text-slate-600 flex flex-wrap items-center gap-x-5 gap-y-1">
+      <span><b>Bước 1:</b> Bấm <b>📂 Mở file JSON</b> hoặc tự nhập ở các tab.</span>
+      <span><b>Bước 2:</b> Chỉnh <b>Thông số bộ giải</b> nếu cần và bấm <b>✓ Cập nhật thông số bộ giải</b>.</span>
+      <span><b>Bước 3:</b> Bấm <b>▶ Chạy Xếp Lịch</b> để sắp xếp, xuất CSV hoặc <b>💾 Lưu file JSON</b>.</span>
     </div>
 
-    <!-- Thông báo trạng thái / lỗi -->
     <div id="statusBox" class="hidden p-3.5 rounded-xl text-sm border"></div>
 
     <!-- TAB 1: THỜI KHÓA BIỂU -->
@@ -118,13 +101,13 @@
           </div>
           <div id="filterWrapper" class="hidden">
             <label class="block text-xs text-slate-500 mb-1">Chọn đối tượng</label>
-            <select id="filterTarget" onchange="renderTimetable()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white min-w-[200px]"></select>
+            <select id="filterTarget" onchange="renderTimetable()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white min-w-[220px]"></select>
           </div>
         </div>
 
         <div class="flex items-center gap-4">
           <div class="text-right">
-            <div class="text-xs text-slate-500">Mức vi phạm / phạt</div>
+            <div class="text-xs text-slate-500">Tổng điểm phạt</div>
             <div id="penaltyDisplay" class="font-mono font-bold text-lg text-slate-800">—</div>
           </div>
           <button onclick="exportCSV()" class="px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 hover:bg-slate-50">
@@ -150,7 +133,7 @@
       <div class="flex justify-between items-center">
         <div>
           <h2 class="font-bold text-base">Danh sách Phòng học</h2>
-          <p class="text-xs text-slate-500">Thêm các phòng hiện có, loại phòng và sức chứa tối đa.</p>
+          <p class="text-xs text-slate-500">Thêm, sửa hoặc xóa phòng học trực tiếp.</p>
         </div>
         <button onclick="openRoomModal()" class="px-3.5 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700">+ Thêm phòng học</button>
       </div>
@@ -171,7 +154,7 @@
       <div class="flex justify-between items-center">
         <div>
           <h2 class="font-bold text-base">Danh sách Giảng viên</h2>
-          <p class="text-xs text-slate-500">Nhập tên giảng viên, số ca dạy tối đa mỗi ngày và các ca bận.</p>
+          <p class="text-xs text-slate-500">Thêm, sửa hoặc xóa giảng viên và lịch bận.</p>
         </div>
         <button onclick="openTeacherModal()" class="px-3.5 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700">+ Thêm giảng viên</button>
       </div>
@@ -192,7 +175,7 @@
       <div class="flex justify-between items-center">
         <div>
           <h2 class="font-bold text-base">Danh sách Môn học</h2>
-          <p class="text-xs text-slate-500">Chọn giảng viên phụ trách, loại phòng cần dùng và số lượng sinh viên.</p>
+          <p class="text-xs text-slate-500">Thêm, sửa hoặc xóa môn học.</p>
         </div>
         <button onclick="openCourseModal()" class="px-3.5 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700">+ Thêm môn học</button>
       </div>
@@ -200,7 +183,7 @@
         <table class="w-full text-sm text-left">
           <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
             <tr>
-              <th class="p-3">STT</th><th class="p-3">Tên / Mã môn</th><th class="p-3">Giảng viên</th><th class="p-3">Loại phòng</th><th class="p-3">Số SV</th><th class="p-3">Ghi chú</th><th class="p-3 text-right">Thao tác</th>
+              <th class="p-3">STT</th><th class="p-3">Tên / Mã môn</th><th class="p-3">Giảng viên</th><th class="p-3">Loại phòng</th><th class="p-3">Số SV</th><th class="p-3">Đặc điểm</th><th class="p-3 text-right">Thao tác</th>
             </tr>
           </thead>
           <tbody id="coursesTable" class="divide-y divide-slate-100"></tbody>
@@ -213,7 +196,7 @@
       <div class="flex justify-between items-center">
         <div>
           <h2 class="font-bold text-base">Danh sách Lớp học</h2>
-          <p class="text-xs text-slate-500">Tạo lớp và tick chọn các môn học mà lớp cần xếp lịch.</p>
+          <p class="text-xs text-slate-500">Thêm, sửa hoặc xóa lớp học và danh sách môn học.</p>
         </div>
         <button onclick="openCohortModal()" class="px-3.5 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700">+ Thêm lớp học</button>
       </div>
@@ -229,35 +212,96 @@
       </div>
     </section>
 
-    <!-- TAB 6: SỐ NGÀY & CA HỌC -->
-    <section id="view-config" class="hidden">
-      <div class="bg-white p-6 rounded-xl border border-slate-200 max-w-2xl space-y-4">
-        <div>
-          <h2 class="font-bold text-base">Thiết lập khung thời gian &amp; mức ưu tiên</h2>
-          <p class="text-xs text-slate-500">Thay đổi số ngày trong tuần, số ca mỗi ngày hoặc trọng số phạt khi vi phạm lịch.</p>
+    <!-- TAB 6: THÔNG SỐ BỘ GIẢI -->
+    <section id="view-config" class="hidden space-y-4">
+      <div class="bg-white p-6 rounded-xl border border-slate-200 max-w-4xl space-y-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <h2 class="font-bold text-base text-slate-900">Thiết lập Thông số Bộ giải (UETXL_Desc)</h2>
+            <p class="text-xs text-slate-500">Chỉnh khung thời gian, ca trọng điểm, tham số Tabu Search và mức phạt, sau đó bấm <b>Cập nhật thông số bộ giải</b>.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="resetSolverConfigDefault()" class="px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50">
+              Khôi phục mặc định
+            </button>
+            <button onclick="applySolverConfig()" class="px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-2xs">
+              ✓ Cập nhật thông số bộ giải
+            </button>
+          </div>
         </div>
-        <div class="grid grid-cols-2 gap-4 text-sm">
-          <div><label class="block text-slate-600 mb-1">Số ngày học / tuần</label><input type="number" id="cfg_day_num" min="1" max="7" class="w-full border border-slate-300 rounded-lg px-3 py-2" onchange="saveConfig()" /></div>
-          <div><label class="block text-slate-600 mb-1">Số ca / ngày</label><input type="number" id="cfg_period_per_day" min="1" max="8" class="w-full border border-slate-300 rounded-lg px-3 py-2" onchange="saveConfig()" /></div>
-          <div><label class="block text-slate-600 mb-1">Phạt giảng viên dạy trùng ca</label><input type="number" id="cfg_p_teacher_same" class="w-full border border-slate-300 rounded-lg px-3 py-2" onchange="saveConfig()" /></div>
-          <div><label class="block text-slate-600 mb-1">Phạt xếp lịch vào ca GV bận</label><input type="number" id="cfg_p_teacher_unavail" class="w-full border border-slate-300 rounded-lg px-3 py-2" onchange="saveConfig()" /></div>
-          <div><label class="block text-slate-600 mb-1">Phạt dùng trùng phòng</label><input type="number" id="cfg_p_room_same" class="w-full border border-slate-300 rounded-lg px-3 py-2" onchange="saveConfig()" /></div>
-          <div><label class="block text-slate-600 mb-1">Phạt xếp lịch vào ca phòng bận</label><input type="number" id="cfg_p_room_unavail" class="w-full border border-slate-300 rounded-lg px-3 py-2" onchange="saveConfig()" /></div>
-          <div><label class="block text-slate-600 mb-1">Phạt xếp sai loại phòng</label><input type="number" id="cfg_p_wrong_room" class="w-full border border-slate-300 rounded-lg px-3 py-2" onchange="saveConfig()" /></div>
+
+        <div class="space-y-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">1. Khung thời gian &amp; Ca trọng điểm</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+            <div>
+              <label class="block text-slate-600 mb-1">Số ngày học / tuần</label>
+              <input type="number" id="cfg_day_num" min="1" max="7" onchange="rebuildImportantPeriodsGrid()" class="w-full border border-slate-300 rounded-lg px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-slate-600 mb-1">Số ca / ngày</label>
+              <input type="number" id="cfg_period_per_day" min="1" max="8" onchange="rebuildImportantPeriodsGrid()" class="w-full border border-slate-300 rounded-lg px-3 py-2" />
+            </div>
+          </div>
+
+          <!-- Lưới chọn ca trọng điểm giống lưới chọn lịch bận -->
+          <div id="importantPeriodsGridWrap" class="pt-1"></div>
+        </div>
+
+        <div class="space-y-2 pt-2 border-t border-slate-100">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">2. Tham số thuật toán Tabu Search</h3>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
+            <div><label class="block text-slate-600 mb-1">Số vòng lặp tối đa (max_iter)</label><input type="number" id="cfg_max_iter" min="1" max="200000" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+            <div><label class="block text-slate-600 mb-1">Độ dài Tabu (tabu_tenure)</label><input type="number" id="cfg_tabu_tenure" min="0" max="2000" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+            <div><label class="block text-slate-600 mb-1">Seed ngẫu nhiên (solver_seed)</label><input type="number" id="cfg_solver_seed" min="1" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+            <div><label class="block text-slate-600 mb-1">Ngưỡng ca trống lớn</label><input type="number" id="cfg_large_gap" min="1" max="8" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+            <div><label class="block text-slate-600 mb-1">Ngưỡng ca liên tiếp lớn</label><input type="number" id="cfg_large_cont" min="1" max="8" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+          </div>
+        </div>
+
+        <div class="space-y-2 pt-2 border-t border-slate-100">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">3. Phạt ràng buộc cứng &amp; Phạt ràng buộc mềm</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm pb-2">
+            <div class="sm:col-span-2 bg-amber-50/70 border border-amber-200 rounded-lg p-3">
+              <label class="block text-slate-800 font-semibold mb-1">Mức phạt ràng buộc cứng (áp dụng chung cho mọi vi phạm cứng)</label>
+              <input type="number" id="cfg_hard_penalty" min="0" class="w-full border border-amber-300 bg-white rounded-lg px-3 py-2 font-mono" />
+              <p class="text-xs text-slate-500 mt-1">Áp dụng chung cho trùng GV/phòng/lớp, GV/phòng/môn bận, vượt ca/ngày, quá sức chứa và sai loại phòng.</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
+            <div><label class="block text-slate-600 mb-1">Môn trọng tâm ngoài ca chính</label><input type="number" id="cfg_p_imp_out" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+            <div><label class="block text-slate-600 mb-1">Môn thường ngoài ca chính</label><input type="number" id="cfg_p_norm_out" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+            <div><label class="block text-slate-600 mb-1">Môn tự chọn vào ca chính</label><input type="number" id="cfg_p_elec_in" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+            <div><label class="block text-slate-600 mb-1">Lớp trống tiết nhiều</label><input type="number" id="cfg_p_c_gap" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+            <div><label class="block text-slate-600 mb-1">Lớp học liên tiếp nhiều</label><input type="number" id="cfg_p_c_cont" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+            <div><label class="block text-slate-600 mb-1">GV trống tiết nhiều</label><input type="number" id="cfg_p_t_gap" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+            <div><label class="block text-slate-600 mb-1">GV dạy liên tiếp nhiều</label><input type="number" id="cfg_p_t_cont" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+          </div>
+        </div>
+
+        <div class="flex justify-end pt-3 border-t border-slate-100">
+          <button onclick="applySolverConfig()" class="px-5 py-2.5 text-sm font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-sm">
+            ✓ Cập nhật thông số bộ giải
+          </button>
         </div>
       </div>
     </section>
 
-    <!-- TAB 7: LỊCH SỬ XẾP LỊCH -->
+    <!-- TAB 7: LỊCH SỬ CHẠY -->
     <section id="view-history" class="hidden space-y-4">
       <div class="flex justify-between items-center">
         <div>
           <h2 class="font-bold text-base">Lịch sử các lần chạy xếp lịch</h2>
-          <p class="text-xs text-slate-500">Các lần chạy tự động lưu vào MongoDB để bạn mở lại bất cứ lúc nào.</p>
+          <p class="text-xs text-slate-500">Lưu cục bộ trong file <code>backend/timetable_history.json</code>.</p>
         </div>
-        <button onclick="loadHistory()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50">
-          ↻ Tải lại lịch sử
-        </button>
+        <div class="space-x-2">
+          <button onclick="loadHistory()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50">
+            ↻ Tải lại
+          </button>
+          <button onclick="clearHistory()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-red-200 text-red-600 bg-white hover:bg-red-50">
+            Xóa lịch sử
+          </button>
+        </div>
       </div>
       <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
         <table class="w-full text-sm text-left">
@@ -266,7 +310,7 @@
               <th class="p-3">Thời gian</th>
               <th class="p-3">Tên bộ dữ liệu</th>
               <th class="p-3">Số tiết xếp</th>
-              <th class="p-3">Mức phạt</th>
+              <th class="p-3">Điểm phạt</th>
               <th class="p-3 text-right">Thao tác</th>
             </tr>
           </thead>
@@ -276,7 +320,7 @@
     </section>
   </main>
 
-  <!-- Cửa sổ nhập / sửa dữ liệu -->
+  <!-- Modal chỉnh sửa -->
   <div id="modalBackdrop" class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center z-50 p-4">
     <div class="bg-white rounded-xl max-w-lg w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
       <div class="flex justify-between items-center border-b pb-2">
@@ -294,7 +338,7 @@
 <script>
 const API_BASE = "http://127.0.0.1:8001";
 const DAY_NAMES = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ Nhật"];
-const ROOM_TYPES = { 1: "Lý thuyết", 2: "Thực hành / Máy", 4: "Sân bãi / Thể chất" };
+const ROOM_TYPES = { 1: "Lý thuyết", 2: "Thực hành / Máy", 3: "Lý thuyết / Máy", 4: "Sân bãi / Thể chất" };
 const COURSE_FLAGS = [
   { val: 1, label: "Môn thường" },
   { val: 2, label: "Tự chọn" },
@@ -302,102 +346,122 @@ const COURSE_FLAGS = [
   { val: 8, label: "Khó / Cần chú ý" }
 ];
 
+const HARD_PENALTY_KEYS = [
+  "teacher_same_period_penalty",
+  "teacher_unavailable_penalty",
+  "room_same_period_penalty",
+  "room_unavailable_penalty",
+  "course_wrong_room_penalty",
+  "penalty_teacher_on_same_period",
+  "penalty_teacher_on_unavailable",
+  "penalty_teacher_over_max_daily",
+  "penalty_room_on_same_period",
+  "penalty_room_on_unavailable",
+  "penalty_room_over_capacity",
+  "penalty_course_at_wrong_room",
+  "penalty_course_on_unavailable",
+  "penalty_cohort_courses_on_same_period"
+];
+
+function applyHardPenaltyToConfig(cfg, val) {
+  const n = Number.isFinite(Number(val)) ? Number(val) : 1000000000;
+  HARD_PENALTY_KEYS.forEach(k => { cfg[k] = n; });
+  return cfg;
+}
+
+function getSharedHardPenalty(cfg) {
+  if (!cfg) return 1000000000;
+  for (const k of HARD_PENALTY_KEYS) {
+    if (cfg[k] !== undefined && cfg[k] !== null && cfg[k] !== "") {
+      return Number(cfg[k]);
+    }
+  }
+  return 1000000000;
+}
+
+function getDefaultConfig() {
+  return applyHardPenaltyToConfig({
+    day_num: 6,
+    period_per_day: 4,
+    important_periods: [0, 1, 4, 5],
+    solver_max_iter_num: 1000,
+    solver_tabu_tenure: 36,
+    solver_seed: 67,
+    solver_large_gap_period_num: 2,
+    solver_large_continuous_period_num: 3,
+    penalty_important_course_out_important_period: 10,
+    penalty_normal_course_out_important_period: 0,
+    penalty_elective_in_important_period: 2,
+    penalty_cohort_large_idle_gap_in_day: 5,
+    penalty_cohort_large_continuous_period_in_day: 5,
+    penalty_teacher_large_idle_gap_in_day: 5,
+    penalty_teacher_large_continuous_period_in_day: 5
+  }, 1000000000);
+}
+
 let state = {
-  dataset_id: null,
+  file_name: null,
   dataset_name: "Dữ liệu mẫu",
-  config: {
-    day_num: 6, period_per_day: 4,
-    teacher_same_period_penalty: 1000000, teacher_unavailable_penalty: 1000000,
-    room_same_period_penalty: 1000000, room_unavailable_penalty: 1000000,
-    course_wrong_room_penalty: 1000000
-  },
+  config: getDefaultConfig(),
   rooms: [], teachers: [], courses: [], cohorts: [], timetable: null
 };
 
-let datasetsCache = [];
 let historyCache = [];
 
-function loadSampleData() {
-  state.dataset_id = null;
-  state.dataset_name = "Dữ liệu mẫu";
-  document.getElementById("datasetSelect").value = "";
-  document.getElementById("datasetNameInput").value = state.dataset_name;
+function updateFileLabel() {
+  const el = document.getElementById("currentFileLabel");
+  el.innerHTML = state.file_name
+    ? `Đang mở file: <b>${state.file_name}</b> — Tên bộ dữ liệu: <b>${state.dataset_name}</b>`
+    : `Đang dùng: <b>${state.dataset_name}</b> (chưa chọn file JSON)`;
+}
 
-  state.config = {
-    day_num: 6, period_per_day: 4,
-    teacher_same_period_penalty: 1000000, teacher_unavailable_penalty: 1000000,
-    room_same_period_penalty: 1000000, room_unavailable_penalty: 1000000,
-    course_wrong_room_penalty: 1000000
-  };
+function loadSampleData() {
+  state.file_name = null;
+  state.dataset_name = "Dữ liệu mẫu";
+  document.getElementById("datasetNameInput").value = state.dataset_name;
+  state.config = getDefaultConfig();
   state.rooms = [
     { id: 1, name: "101-GD2", type: 1, student_cap: 120, unavailable_period_mask: 0 },
     { id: 2, name: "205-GD2", type: 1, student_cap: 80, unavailable_period_mask: 0 },
     { id: 3, name: "302-GD3", type: 1, student_cap: 70, unavailable_period_mask: 0 },
-    { id: 4, name: "401-G2", type: 1, student_cap: 60, unavailable_period_mask: 0 },
-    { id: 5, name: "104-GD3", type: 1, student_cap: 90, unavailable_period_mask: 0 },
-    { id: 6, name: "PM201-G2", type: 2, student_cap: 45, unavailable_period_mask: 0 },
-    { id: 7, name: "PM202-G2", type: 2, student_cap: 45, unavailable_period_mask: 0 },
-    { id: 8, name: "PM305-G2", type: 2, student_cap: 50, unavailable_period_mask: 0 },
-    { id: 9, name: "PM402-G2", type: 2, student_cap: 55, unavailable_period_mask: 0 },
-    { id: 10, name: "SAN-BONG", type: 4, student_cap: 150, unavailable_period_mask: 0 },
-    { id: 11, name: "NHA-THI-DAU", type: 4, student_cap: 100, unavailable_period_mask: 0 }
+    { id: 4, name: "PM201-G2", type: 2, student_cap: 45, unavailable_period_mask: 0 },
+    { id: 5, name: "PM202-G2", type: 2, student_cap: 45, unavailable_period_mask: 0 },
+    { id: 6, name: "SAN-BONG", type: 4, student_cap: 150, unavailable_period_mask: 0 }
   ];
   state.teachers = [
     { id: 1, name: "TS. Nguyen Van An", max_period_per_day: 2, unavailable_period_mask: 0 },
     { id: 2, name: "PGS.TS. Tran Thi Binh", max_period_per_day: 2, unavailable_period_mask: 0 },
     { id: 3, name: "ThS. Le Hoang Cuong", max_period_per_day: 3, unavailable_period_mask: 0 },
-    { id: 4, name: "TS. Pham Minh Dung", max_period_per_day: 2, unavailable_period_mask: 0 },
-    { id: 5, name: "ThS. Vu Thu Ha", max_period_per_day: 3, unavailable_period_mask: 0 },
-    { id: 6, name: "TS. Hoang Quoc Khanh", max_period_per_day: 2, unavailable_period_mask: 0 },
-    { id: 7, name: "ThS. Dang Tuan Linh", max_period_per_day: 3, unavailable_period_mask: 0 },
-    { id: 8, name: "ThS. Bui Duc Minh", max_period_per_day: 3, unavailable_period_mask: 0 },
-    { id: 9, name: "TS. Do Hai Nam", max_period_per_day: 2, unavailable_period_mask: 0 },
-    { id: 10, name: "ThS. Ngo Kim Oanh", max_period_per_day: 3, unavailable_period_mask: 0 },
-    { id: 11, name: "PGS.TS. Dinh Thanh Phong", max_period_per_day: 2, unavailable_period_mask: 0 },
-    { id: 12, name: "ThS. Ly Thi Quyen", max_period_per_day: 3, unavailable_period_mask: 0 }
+    { id: 4, name: "ThS. Bui Duc Minh", max_period_per_day: 3, unavailable_period_mask: 0 }
   ];
   state.courses = [
-    { id: 1008, name: "INT1008", teacher_idx: 2, required_room_mask: 2, flags: 8, student_num: 45, unavailable_period_mask: 0 },
-    { id: 2204, name: "INT2204", teacher_idx: 4, required_room_mask: 2, flags: 1, student_num: 45, unavailable_period_mask: 0 },
-    { id: 2210, name: "INT2210", teacher_idx: 0, required_room_mask: 1, flags: 12, student_num: 60, unavailable_period_mask: 0 },
-    { id: 2211, name: "INT2211", teacher_idx: 1, required_room_mask: 1, flags: 4, student_num: 60, unavailable_period_mask: 0 },
-    { id: 2212, name: "INT2212", teacher_idx: 3, required_room_mask: 1, flags: 1, student_num: 60, unavailable_period_mask: 0 },
-    { id: 2213, name: "INT2213", teacher_idx: 6, required_room_mask: 2, flags: 1, student_num: 45, unavailable_period_mask: 0 },
-    { id: 2214, name: "INT2214", teacher_idx: 5, required_room_mask: 1, flags: 8, student_num: 60, unavailable_period_mask: 0 },
-    { id: 3306, name: "INT3306", teacher_idx: 4, required_room_mask: 2, flags: 2, student_num: 45, unavailable_period_mask: 0 },
-    { id: 3401, name: "INT3401", teacher_idx: 1, required_room_mask: 1, flags: 2, student_num: 60, unavailable_period_mask: 0 },
-    { id: 3111, name: "INT3111", teacher_idx: 8, required_room_mask: 1, flags: 4, student_num: 75, unavailable_period_mask: 0 },
-    { id: 3202, name: "INT3202", teacher_idx: 9, required_room_mask: 2, flags: 1, student_num: 50, unavailable_period_mask: 0 },
-    { id: 3505, name: "INT3505", teacher_idx: 10, required_room_mask: 1, flags: 12, student_num: 80, unavailable_period_mask: 0 },
-    { id: 1093, name: "MAT1093", teacher_idx: 11, required_room_mask: 1, flags: 8, student_num: 90, unavailable_period_mask: 0 },
-    { id: 1015, name: "PES1015", teacher_idx: 7, required_room_mask: 4, flags: 1, student_num: 120, unavailable_period_mask: 0 },
-    { id: 1020, name: "PES1020", teacher_idx: 7, required_room_mask: 4, flags: 2, student_num: 95, unavailable_period_mask: 0 }
+    { id: 2210, name: "INT2210", teacher_idx: 0, required_room_mask: 1, flags: 4, student_num: 60, unavailable_period_mask: 0 },
+    { id: 2204, name: "INT2204", teacher_idx: 1, required_room_mask: 2, flags: 1, student_num: 45, unavailable_period_mask: 0 },
+    { id: 2213, name: "INT2213", teacher_idx: 2, required_room_mask: 2, flags: 1, student_num: 45, unavailable_period_mask: 0 },
+    { id: 1015, name: "PES1015", teacher_idx: 3, required_room_mask: 4, flags: 1, student_num: 120, unavailable_period_mask: 0 }
   ];
   state.cohorts = [
-    { id: 1, name: "K68-CN1", student_num: 55, course_list: [2, 3, 4, 6, 13] },
-    { id: 2, name: "K68-CN2", student_num: 40, course_list: [1, 3, 5, 7, 13] },
-    { id: 5, name: "K68-CN5", student_num: 65, course_list: [9, 10, 11, 12, 14] },
-    { id: 8, name: "K68-CN8", student_num: 42, course_list: [2, 5, 6, 7, 8] },
-    { id: 10, name: "K68-CN10", student_num: 48, course_list: [0, 1, 9, 10, 12, 14] },
-    { id: 12, name: "K68-CN12", student_num: 40, course_list: [0, 2, 8, 13] }
+    { id: 1, name: "K68-CN1", student_num: 55, course_list: [0, 1, 3] },
+    { id: 2, name: "K68-CN2", student_num: 40, course_list: [1, 2, 3] }
   ];
   state.timetable = null;
+  updateFileLabel();
   refreshAll();
-  showStatus("Đã nạp dữ liệu mẫu sẵn có. Bạn có thể sửa trực tiếp hoặc bấm '▶ Chạy Xếp Lịch' ngay.", "info");
+  showStatus("Đã nạp dữ liệu mẫu. Bạn có thể bấm '📂 Mở file JSON' để tải file dữ liệu riêng hoặc bấm '▶ Chạy Xếp Lịch'.", "info");
 }
 
 function clearAllData() {
-  state.dataset_id = null;
+  state.file_name = null;
   state.dataset_name = "Bộ dữ liệu mới";
-  document.getElementById("datasetSelect").value = "";
   document.getElementById("datasetNameInput").value = state.dataset_name;
   state.rooms = [];
   state.teachers = [];
   state.courses = [];
   state.cohorts = [];
   state.timetable = null;
+  updateFileLabel();
   refreshAll();
-  showStatus("Đã tạo bảng trống. Hãy thêm Phòng học, Giảng viên, Môn học và Lớp học bằng tay.", "info");
+  showStatus("Đã tạo bộ dữ liệu trống. Hãy thêm Phòng học, Giảng viên, Môn học và Lớp học.", "info");
 }
 
 function showStatus(msg, type = "info") {
@@ -416,142 +480,38 @@ function switchTab(name) {
     document.getElementById("view-" + t).classList.toggle("hidden", t !== name);
     document.getElementById("tab-" + t).classList.toggle("tab-active", t === name);
   });
+  if (name === "config") syncConfigInputs();
   if (name === "history") loadHistory();
 }
 
-async function checkMongoHealth() {
-  const badge = document.getElementById("mongoBadge");
+async function checkBackendHealth() {
+  const badge = document.getElementById("backendBadge");
   try {
     const res = await fetch(`${API_BASE}/api/health`);
     const data = await res.json();
     if (res.ok && data.ok) {
-      badge.textContent = `Đã kết nối MongoDB (${data.db})`;
+      badge.textContent = "Sẵn sàng (Chế độ file JSON)";
       badge.className = "text-xs font-medium px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800";
-      return true;
+      return;
     }
-    badge.textContent = "Chưa kết nối được MongoDB";
-    badge.className = "text-xs font-medium px-2.5 py-0.5 rounded-full bg-red-100 text-red-800";
-    return false;
-  } catch {
-    badge.textContent = "Chưa bật dịch vụ chạy nền";
-    badge.className = "text-xs font-medium px-2.5 py-0.5 rounded-full bg-red-100 text-red-800";
-    return false;
-  }
-}
-
-async function loadDatasetsList() {
-  try {
-    const res = await fetch(`${API_BASE}/api/datasets`);
-    const data = await res.json();
-    if (!res.ok) return;
-    datasetsCache = data.items || [];
-    const sel = document.getElementById("datasetSelect");
-    const currentId = state.dataset_id || "";
-    sel.innerHTML = `<option value="">-- Nhập mới / Chưa chọn --</option>` +
-      datasetsCache.map(d => `<option value="${d.id}" ${d.id === currentId ? "selected" : ""}>${d.name}</option>`).join("");
   } catch {}
-}
-
-async function onSelectDataset(id) {
-  if (!id) {
-    state.dataset_id = null;
-    return;
-  }
-  try {
-    const res = await fetch(`${API_BASE}/api/datasets/${id}`);
-    const doc = await res.json();
-    if (!res.ok || doc.error) {
-      showStatus(doc.error || "Không mở được bộ dữ liệu này.", "error");
-      return;
-    }
-    state.dataset_id = doc.id;
-    state.dataset_name = doc.name;
-    state.config = { ...state.config, ...(doc.config || {}) };
-    state.rooms = doc.rooms || [];
-    state.teachers = doc.teachers || [];
-    state.courses = doc.courses || [];
-    state.cohorts = doc.cohorts || [];
-    state.timetable = null;
-    document.getElementById("datasetNameInput").value = doc.name;
-    refreshAll();
-    showStatus(`Đã tải "${doc.name}" từ MongoDB.`, "success");
-  } catch (e) {
-    showStatus("Lỗi khi tải dữ liệu: " + e.message, "error");
-  }
-}
-
-async function saveDataset(forceNew = false) {
-  const name = (document.getElementById("datasetNameInput").value || "").trim() || "Bộ dữ liệu mới";
-  const payload = {
-    name,
-    config: state.config,
-    rooms: state.rooms,
-    teachers: state.teachers,
-    courses: state.courses,
-    cohorts: state.cohorts
-  };
-  try {
-    let res;
-    if (!forceNew && state.dataset_id) {
-      res = await fetch(`${API_BASE}/api/datasets/${state.dataset_id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-    } else {
-      res = await fetch(`${API_BASE}/api/datasets`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-    }
-    const data = await res.json();
-    if (!res.ok || data.error) {
-      showStatus(data.error || "Không lưu được dữ liệu vào MongoDB.", "error");
-      return;
-    }
-    state.dataset_id = data.id;
-    state.dataset_name = data.name;
-    await loadDatasetsList();
-    showStatus(`Đã lưu "${data.name}" vào MongoDB thành công.`, "success");
-  } catch (e) {
-    showStatus("Lỗi khi lưu dữ liệu: " + e.message, "error");
-  }
-}
-
-async function deleteCurrentDataset() {
-  if (!state.dataset_id) {
-    showStatus("Hãy chọn một bộ dữ liệu có sẵn trong danh sách MongoDB trước khi xóa.", "info");
-    return;
-  }
-  try {
-    const res = await fetch(`${API_BASE}/api/datasets/${state.dataset_id}`, { method: "DELETE" });
-    const data = await res.json();
-    if (!res.ok || data.error) {
-      showStatus(data.error || "Không xóa được bộ dữ liệu.", "error");
-      return;
-    }
-    state.dataset_id = null;
-    await loadDatasetsList();
-    showStatus("Đã xóa bộ dữ liệu khỏi MongoDB.", "success");
-  } catch (e) {
-    showStatus("Lỗi khi xóa dữ liệu: " + e.message, "error");
-  }
+  badge.textContent = "Chưa bật Backend (:8001)";
+  badge.className = "text-xs font-medium px-2.5 py-0.5 rounded-full bg-red-100 text-red-800";
 }
 
 async function loadHistory() {
   try {
-    const res = await fetch(`${API_BASE}/api/timetables`);
+    const res = await fetch(`${API_BASE}/api/history`);
     const data = await res.json();
     if (!res.ok) return;
     historyCache = data.items || [];
     document.getElementById("cnt-history").textContent = historyCache.length;
     document.getElementById("historyTable").innerHTML = historyCache.length === 0
-      ? `<tr><td colspan="5" class="p-6 text-center text-slate-400">Chưa có lần xếp lịch nào được lưu.</td></tr>`
+      ? `<tr><td colspan="5" class="p-6 text-center text-slate-400">Chưa có lần xếp lịch nào trong lịch sử JSON.</td></tr>`
       : historyCache.map((h, idx) => `
           <tr class="hover:bg-slate-50">
             <td class="p-3 font-mono text-xs text-slate-600">${(h.created_at || "").replace("T", " ").slice(0, 19)}</td>
-            <td class="p-3 font-medium">${h.dataset_name || "Chưa đặt tên"}</td>
+            <td class="p-3 font-medium">${h.dataset_name || "Dữ liệu JSON"}</td>
             <td class="p-3">${(h.entries || []).length} tiết</td>
             <td class="p-3 font-mono font-semibold ${Number(h.penalty) > 0 ? "text-red-600" : "text-emerald-600"}">${Number(h.penalty || 0).toLocaleString()}</td>
             <td class="p-3 text-right space-x-2">
@@ -566,38 +526,33 @@ async function loadHistory() {
 function viewHistoryItem(idx) {
   const item = historyCache[idx];
   if (!item) return;
-  if (item.config) {
-    state.config = { ...state.config, ...item.config };
-  }
-  state.timetable = {
-    penalty: item.penalty ?? 0,
-    entries: item.entries || [],
-    logs: item.logs || ""
-  };
+  if (item.config) state.config = { ...getDefaultConfig(), ...item.config };
+  state.timetable = { penalty: item.penalty ?? 0, entries: item.entries || [] };
   switchTab("timetable");
   refreshAll();
-  showStatus(`Đang xem lại kết quả xếp lịch "${item.dataset_name || "Bản lưu"}".`, "info");
+  showStatus(`Đang xem lại kết quả: "${item.dataset_name || "Bản lưu"}".`, "info");
 }
 
 async function deleteHistoryItem(id) {
   try {
-    const res = await fetch(`${API_BASE}/api/timetables/${id}`, { method: "DELETE" });
+    const res = await fetch(`${API_BASE}/api/history/${id}`, { method: "DELETE" });
+    if (res.ok) await loadHistory();
+  } catch {}
+}
+
+async function clearHistory() {
+  try {
+    const res = await fetch(`${API_BASE}/api/history`, { method: "DELETE" });
     if (res.ok) {
       await loadHistory();
-      showStatus("Đã xóa bản ghi lịch sử.", "success");
+      showStatus("Đã xóa toàn bộ lịch sử chạy.", "success");
     }
   } catch {}
 }
 
-async function refreshMongoLists() {
-  await checkMongoHealth();
-  await loadDatasetsList();
-  await loadHistory();
-}
-
 async function runSolve() {
   if (state.courses.length === 0 || state.rooms.length === 0 || state.teachers.length === 0) {
-    showStatus("Bạn cần có ít nhất 1 Phòng học, 1 Giảng viên và 1 Môn học trước khi chạy xếp lịch.", "info");
+    showStatus("Cần có ít nhất 1 Phòng học, 1 Giảng viên và 1 Môn học trước khi chạy xếp lịch.", "info");
     return;
   }
 
@@ -607,7 +562,6 @@ async function runSolve() {
 
   const currentName = (document.getElementById("datasetNameInput").value || "").trim() || state.dataset_name;
   const payload = {
-    dataset_id: state.dataset_id,
     dataset_name: currentName,
     config: state.config,
     rooms: state.rooms,
@@ -624,19 +578,16 @@ async function runSolve() {
     });
     const data = await res.json();
     if (!res.ok || data.error) {
-      showStatus(data.error || "Không thể xếp lịch với dữ liệu hiện tại.", "error");
+      showStatus(data.error || "Không thể xếp lịch.", "error");
     } else {
       state.timetable = data;
       switchTab("timetable");
       renderTimetable();
       await loadHistory();
-      const dbNote = data.mongo_warning
-        ? `\nLưu ý: ${data.mongo_warning}`
-        : (data.timetable_id ? `\nĐã lưu kết quả vào lịch sử MongoDB.` : "");
-      showStatus(`Đã xếp lịch xong! Tổng mức phạt: ${Number(data.penalty).toLocaleString()}${dbNote}`, data.penalty > 0 ? "info" : "success");
+      showStatus(`Đã xếp lịch xong (${data.entries.length} tiết). Tổng điểm phạt: ${Number(data.penalty).toLocaleString()}`, data.penalty > 0 ? "info" : "success");
     }
   } catch {
-    showStatus("Không kết nối được tới máy chủ xử lý. Hãy kiểm tra xem chương trình nền đã bật chưa.", "error");
+    showStatus("Không kết nối được tới Backend (http://127.0.0.1:8001). Hãy kiểm tra terminal chạy server.py.", "error");
   } finally {
     btn.disabled = false;
     btn.innerHTML = "<span>▶ Chạy Xếp Lịch</span>";
@@ -648,12 +599,12 @@ async function recompileC() {
     const res = await fetch(`${API_BASE}/api/compile`, { method: "POST" });
     const data = await res.json();
     if (data.ok) {
-      showStatus("Đã cập nhật bộ xếp lịch thành công.", "success");
+      showStatus("Đã biên dịch lại bộ xếp lịch thành công.", "success");
     } else {
-      showStatus("Không cập nhật được bộ xếp lịch:\n" + data.error, "error");
+      showStatus("Lỗi biên dịch:\n" + data.error, "error");
     }
   } catch {
-    showStatus("Không kết nối được tới máy chủ xử lý.", "error");
+    showStatus("Không kết nối được tới Backend.", "error");
   }
 }
 
@@ -666,7 +617,7 @@ function renderTimetable() {
   const penaltyEl = document.getElementById("penaltyDisplay");
   if (!state.timetable) {
     penaltyEl.textContent = "Chưa chạy";
-    grid.innerHTML = `<tr><td class="p-8 text-center text-slate-400">Bấm nút <b>"▶ Chạy Xếp Lịch"</b> ở góc trên để tạo thời khóa biểu.</td></tr>`;
+    grid.innerHTML = `<tr><td class="p-8 text-center text-slate-400">Mở file JSON hoặc nhập dữ liệu, sau đó bấm <b>"▶ Chạy Xếp Lịch"</b>.</td></tr>`;
     return;
   }
 
@@ -715,10 +666,10 @@ function renderTimetable() {
 
         const conflicts = [];
         if (roomUsage[`${e.period}_${e.room_idx}`] > 1) conflicts.push("Trùng phòng");
-        if (teacherUsage[`${e.period}_${c.teacher_idx}`] > 1) conflicts.push("Trùng giảng viên");
+        if (teacherUsage[`${e.period}_${c.teacher_idx}`] > 1) conflicts.push("Trùng GV");
         if (r && c.required_room_mask && (c.required_room_mask & r.type) === 0) conflicts.push("Sai loại phòng");
         if (r && c.student_num > r.student_cap) conflicts.push(`Quá sức chứa (${c.student_num}/${r.student_cap})`);
-        if (t && ((BigInt(t.unavailable_period_mask) >> BigInt(e.period)) & 1n) === 1n) conflicts.push("Giảng viên bận");
+        if (t && ((BigInt(t.unavailable_period_mask) >> BigInt(e.period)) & 1n) === 1n) conflicts.push("GV bận");
         if (r && ((BigInt(r.unavailable_period_mask) >> BigInt(e.period)) & 1n) === 1n) conflicts.push("Phòng bận");
 
         let cardStyle = "bg-blue-50 border-blue-200 text-blue-900";
@@ -751,7 +702,7 @@ function updateFilterOptions() {
   const select = document.getElementById("filterTarget");
   if (mode === "all") { wrapper.classList.add("hidden"); return; }
   wrapper.classList.remove("hidden");
-  let list = mode === "cohort" ? state.cohorts : mode === "teacher" ? state.teachers : state.rooms;
+  const list = mode === "cohort" ? state.cohorts : mode === "teacher" ? state.teachers : state.rooms;
   select.innerHTML = list.map((item, idx) => `<option value="${idx}">${item.name}</option>`).join("");
 }
 
@@ -762,22 +713,156 @@ function countBusyPeriods(mask) {
   return cnt;
 }
 
+function renderImportantPeriodsGrid(selectedPeriods) {
+  const dayNum = Math.min(7, Math.max(1, parseInt(document.getElementById("cfg_day_num").value, 10) || state.config.day_num || 6));
+  const ppd = Math.min(8, Math.max(1, parseInt(document.getElementById("cfg_period_per_day").value, 10) || state.config.period_per_day || 4));
+  const selectedSet = new Set(Array.isArray(selectedPeriods) ? selectedPeriods.map(Number) : []);
+
+  let html = `
+    <div class="flex items-center justify-between mb-1">
+      <label class="block text-xs font-semibold text-slate-600">Ca trọng điểm (Bấm vào ô để chọn / bỏ chọn ca trọng điểm):</label>
+      <span id="impSelectedCount" class="text-xs text-blue-700 font-medium">Đã chọn ${selectedSet.size} ca</span>
+    </div>
+    <table class="w-full border text-center text-xs">
+      <thead>
+        <tr class="bg-slate-100">
+          <th class="p-1.5 border w-20">Ca</th>`;
+  for (let d = 0; d < dayNum; d++) {
+    html += `<th class="p-1.5 border">${DAY_NAMES[d] || ("T" + (d + 2))}</th>`;
+  }
+  html += `</tr></thead><tbody>`;
+
+  for (let p = 0; p < ppd; p++) {
+    html += `<tr><td class="p-1.5 border font-semibold bg-slate-50">Ca ${p + 1}</td>`;
+    for (let d = 0; d < dayNum; d++) {
+      const periodId = d * ppd + p;
+      const active = selectedSet.has(periodId);
+      html += `
+        <td data-imp-period="${periodId}" onclick="toggleImportantPeriodCell(this)"
+            class="period-cell p-2 border cursor-pointer ${active ? 'bg-blue-600 text-white font-bold' : 'bg-white hover:bg-slate-100'}">
+          ${active ? 'Trọng điểm' : 'Thường'}
+        </td>`;
+    }
+    html += `</tr>`;
+  }
+  html += `</tbody></table>`;
+
+  document.getElementById("importantPeriodsGridWrap").innerHTML = html;
+  updateImportantCountBadge();
+}
+
+function updateImportantCountBadge() {
+  const cnt = document.querySelectorAll("#importantPeriodsGridWrap [data-imp-period].bg-blue-600").length;
+  const badge = document.getElementById("impSelectedCount");
+  if (badge) badge.textContent = `Đã chọn ${cnt} ca`;
+}
+
+function toggleImportantPeriodCell(el) {
+  const active = el.classList.contains("bg-blue-600");
+  if (active) {
+    el.classList.remove("bg-blue-600", "text-white", "font-bold");
+    el.classList.add("bg-white", "hover:bg-slate-100");
+    el.textContent = "Thường";
+  } else {
+    el.classList.remove("bg-white", "hover:bg-slate-100");
+    el.classList.add("bg-blue-600", "text-white", "font-bold");
+    el.textContent = "Trọng điểm";
+  }
+  updateImportantCountBadge();
+}
+
+function rebuildImportantPeriodsGrid() {
+  const currentSelected = Array.from(document.querySelectorAll("#importantPeriodsGridWrap [data-imp-period].bg-blue-600"))
+    .map(el => parseInt(el.dataset.impPeriod, 10));
+  renderImportantPeriodsGrid(currentSelected);
+}
+
+function readImportantPeriodsFromGrid() {
+  return Array.from(document.querySelectorAll("#importantPeriodsGridWrap [data-imp-period].bg-blue-600"))
+    .map(el => parseInt(el.dataset.impPeriod, 10))
+    .filter(n => !Number.isNaN(n))
+    .sort((a, b) => a - b);
+}
+
+function syncConfigInputs() {
+  const c = state.config || {};
+  document.getElementById("cfg_day_num").value = c.day_num ?? 6;
+  document.getElementById("cfg_period_per_day").value = c.period_per_day ?? 4;
+  renderImportantPeriodsGrid(c.important_periods || []);
+
+  document.getElementById("cfg_max_iter").value = c.solver_max_iter_num ?? 1000;
+  document.getElementById("cfg_tabu_tenure").value = c.solver_tabu_tenure ?? 36;
+  document.getElementById("cfg_solver_seed").value = c.solver_seed ?? 67;
+  document.getElementById("cfg_large_gap").value = c.solver_large_gap_period_num ?? 2;
+  document.getElementById("cfg_large_cont").value = c.solver_large_continuous_period_num ?? 3;
+
+  document.getElementById("cfg_hard_penalty").value = getSharedHardPenalty(c);
+
+  document.getElementById("cfg_p_imp_out").value = c.penalty_important_course_out_important_period ?? 10;
+  document.getElementById("cfg_p_norm_out").value = c.penalty_normal_course_out_important_period ?? 0;
+  document.getElementById("cfg_p_elec_in").value = c.penalty_elective_in_important_period ?? 2;
+  document.getElementById("cfg_p_c_gap").value = c.penalty_cohort_large_idle_gap_in_day ?? 5;
+  document.getElementById("cfg_p_c_cont").value = c.penalty_cohort_large_continuous_period_in_day ?? 5;
+  document.getElementById("cfg_p_t_gap").value = c.penalty_teacher_large_idle_gap_in_day ?? 5;
+  document.getElementById("cfg_p_t_cont").value = c.penalty_teacher_large_continuous_period_in_day ?? 5;
+}
+
+function applySolverConfig() {
+  const dayNum = Math.min(7, Math.max(1, parseInt(document.getElementById("cfg_day_num").value, 10) || 6));
+  const ppd = Math.min(8, Math.max(1, parseInt(document.getElementById("cfg_period_per_day").value, 10) || 4));
+  const maxPeriod = dayNum * ppd;
+  const impList = readImportantPeriodsFromGrid().filter(p => p >= 0 && p < maxPeriod);
+
+  const hardPenaltyRaw = parseInt(document.getElementById("cfg_hard_penalty").value, 10);
+  const hardPenalty = Number.isFinite(hardPenaltyRaw) ? Math.max(0, hardPenaltyRaw) : 1000000000;
+
+  const updated = {
+    ...state.config,
+    day_num: dayNum,
+    period_per_day: ppd,
+    important_periods: impList,
+
+    solver_max_iter_num: Math.max(1, parseInt(document.getElementById("cfg_max_iter").value, 10) || 1000),
+    solver_tabu_tenure: Math.max(0, parseInt(document.getElementById("cfg_tabu_tenure").value, 10) || 36),
+    solver_seed: Math.max(1, parseInt(document.getElementById("cfg_solver_seed").value, 10) || 67),
+    solver_large_gap_period_num: Math.min(ppd, Math.max(1, parseInt(document.getElementById("cfg_large_gap").value, 10) || 2)),
+    solver_large_continuous_period_num: Math.min(ppd, Math.max(1, parseInt(document.getElementById("cfg_large_cont").value, 10) || 3)),
+
+    penalty_important_course_out_important_period: parseInt(document.getElementById("cfg_p_imp_out").value, 10) || 0,
+    penalty_normal_course_out_important_period: parseInt(document.getElementById("cfg_p_norm_out").value, 10) || 0,
+    penalty_elective_in_important_period: parseInt(document.getElementById("cfg_p_elec_in").value, 10) || 0,
+    penalty_cohort_large_idle_gap_in_day: parseInt(document.getElementById("cfg_p_c_gap").value, 10) || 0,
+    penalty_cohort_large_continuous_period_in_day: parseInt(document.getElementById("cfg_p_c_cont").value, 10) || 0,
+    penalty_teacher_large_idle_gap_in_day: parseInt(document.getElementById("cfg_p_t_gap").value, 10) || 0,
+    penalty_teacher_large_continuous_period_in_day: parseInt(document.getElementById("cfg_p_t_cont").value, 10) || 0
+  };
+
+  state.config = applyHardPenaltyToConfig(updated, hardPenalty);
+  syncConfigInputs();
+  renderTimetable();
+  showStatus(
+    `Đã cập nhật thông số bộ giải (Phạt cứng: ${hardPenalty.toLocaleString()}, Ca trọng điểm: ${impList.length} ca, Vòng lặp: ${state.config.solver_max_iter_num}). Bấm '▶ Chạy Xếp Lịch' để áp dụng.`,
+    "success"
+  );
+}
+
+function resetSolverConfigDefault() {
+  state.config = getDefaultConfig();
+  syncConfigInputs();
+  renderTimetable();
+  showStatus("Đã khôi phục thông số bộ giải về mặc định.", "info");
+}
+
 function refreshAll() {
   document.getElementById("cnt-rooms").textContent = state.rooms.length;
   document.getElementById("cnt-teachers").textContent = state.teachers.length;
   document.getElementById("cnt-courses").textContent = state.courses.length;
   document.getElementById("cnt-cohorts").textContent = state.cohorts.length;
 
-  document.getElementById("cfg_day_num").value = state.config.day_num;
-  document.getElementById("cfg_period_per_day").value = state.config.period_per_day;
-  document.getElementById("cfg_p_teacher_same").value = state.config.teacher_same_period_penalty;
-  document.getElementById("cfg_p_teacher_unavail").value = state.config.teacher_unavailable_penalty;
-  document.getElementById("cfg_p_room_same").value = state.config.room_same_period_penalty;
-  document.getElementById("cfg_p_room_unavail").value = state.config.room_unavailable_penalty;
-  document.getElementById("cfg_p_wrong_room").value = state.config.course_wrong_room_penalty;
+  syncConfigInputs();
 
   document.getElementById("roomsTable").innerHTML = state.rooms.length === 0
-    ? `<tr><td colspan="7" class="p-6 text-center text-slate-400">Chưa có phòng học nào. Bấm <b>"+ Thêm phòng học"</b> để nhập.</td></tr>`
+    ? `<tr><td colspan="7" class="p-6 text-center text-slate-400">Chưa có phòng học. Bấm <b>"+ Thêm phòng học"</b> hoặc mở file JSON.</td></tr>`
     : state.rooms.map((r, i) => `
       <tr class="hover:bg-slate-50">
         <td class="p-3 text-xs text-slate-500">${i + 1}</td><td class="p-3">${r.id}</td><td class="p-3 font-semibold">${r.name}</td>
@@ -791,11 +876,11 @@ function refreshAll() {
     `).join("");
 
   document.getElementById("teachersTable").innerHTML = state.teachers.length === 0
-    ? `<tr><td colspan="6" class="p-6 text-center text-slate-400">Chưa có giảng viên nào. Bấm <b>"+ Thêm giảng viên"</b> để nhập.</td></tr>`
+    ? `<tr><td colspan="6" class="p-6 text-center text-slate-400">Chưa có giảng viên. Bấm <b>"+ Thêm giảng viên"</b> hoặc mở file JSON.</td></tr>`
     : state.teachers.map((t, i) => `
       <tr class="hover:bg-slate-50">
         <td class="p-3 text-xs text-slate-500">${i + 1}</td><td class="p-3">${t.id}</td><td class="p-3 font-semibold">${t.name}</td>
-        <td class="p-3">${t.max_period_per_day} ca/ngày</td><td class="p-3 text-xs">${countBusyPeriods(t.unavailable_period_mask)} ca bận</td>
+        <td class="p-3">${t.max_period_per_day <= 0 ? "Không giới hạn" : t.max_period_per_day + " ca/ngày"}</td><td class="p-3 text-xs">${countBusyPeriods(t.unavailable_period_mask)} ca bận</td>
         <td class="p-3 text-right space-x-2">
           <button onclick="openTeacherModal(${i})" class="text-blue-600 hover:underline">Sửa</button>
           <button onclick="deleteItem('teachers', ${i})" class="text-red-600 hover:underline">Xóa</button>
@@ -804,7 +889,7 @@ function refreshAll() {
     `).join("");
 
   document.getElementById("coursesTable").innerHTML = state.courses.length === 0
-    ? `<tr><td colspan="7" class="p-6 text-center text-slate-400">Chưa có môn học nào. Bấm <b>"+ Thêm môn học"</b> để nhập.</td></tr>`
+    ? `<tr><td colspan="7" class="p-6 text-center text-slate-400">Chưa có môn học. Bấm <b>"+ Thêm môn học"</b> hoặc mở file JSON.</td></tr>`
     : state.courses.map((c, i) => {
       const t = state.teachers[c.teacher_idx];
       const flagLabels = COURSE_FLAGS.filter(f => (c.flags & f.val) !== 0).map(f => f.label).join(", ");
@@ -824,7 +909,7 @@ function refreshAll() {
     }).join("");
 
   document.getElementById("cohortsTable").innerHTML = state.cohorts.length === 0
-    ? `<tr><td colspan="5" class="p-6 text-center text-slate-400">Chưa có lớp học nào. Bấm <b>"+ Thêm lớp học"</b> để nhập.</td></tr>`
+    ? `<tr><td colspan="5" class="p-6 text-center text-slate-400">Chưa có lớp học. Bấm <b>"+ Thêm lớp học"</b> hoặc mở file JSON.</td></tr>`
     : state.cohorts.map((ch, i) => {
       const cNames = ch.course_list.map(idx => state.courses[idx]?.name || `Môn #${idx + 1}`).join(", ");
       return `
@@ -844,17 +929,6 @@ function refreshAll() {
 }
 
 function deleteItem(key, idx) { state[key].splice(idx, 1); refreshAll(); }
-
-function saveConfig() {
-  state.config.day_num = parseInt(document.getElementById("cfg_day_num").value, 10) || 6;
-  state.config.period_per_day = parseInt(document.getElementById("cfg_period_per_day").value, 10) || 4;
-  state.config.teacher_same_period_penalty = parseFloat(document.getElementById("cfg_p_teacher_same").value) || 0;
-  state.config.teacher_unavailable_penalty = parseFloat(document.getElementById("cfg_p_teacher_unavail").value) || 0;
-  state.config.room_same_period_penalty = parseFloat(document.getElementById("cfg_p_room_same").value) || 0;
-  state.config.room_unavailable_penalty = parseFloat(document.getElementById("cfg_p_room_unavail").value) || 0;
-  state.config.course_wrong_room_penalty = parseFloat(document.getElementById("cfg_p_wrong_room").value) || 0;
-  renderTimetable();
-}
 
 function buildMaskPickerHTML(mask) {
   const { day_num, period_per_day } = state.config;
@@ -905,10 +979,10 @@ function closeModal() {
 
 function openRoomModal(idx = null) {
   const item = idx !== null ? state.rooms[idx] : { id: state.rooms.length + 1, name: "", type: 1, student_cap: 60, unavailable_period_mask: 0 };
-  openModal(idx !== null ? "Sửa thông tin phòng học" : "Thêm phòng học mới", `
+  openModal(idx !== null ? "Sửa phòng học" : "Thêm phòng học", `
     <div class="grid grid-cols-2 gap-2">
       <div><label class="text-xs text-slate-600">Mã số</label><input id="f_id" type="number" value="${item.id}" class="w-full border rounded-lg px-3 py-1.5"/></div>
-      <div><label class="text-xs text-slate-600">Tên phòng (VD: 101-GD2)</label><input id="f_name" type="text" value="${item.name}" class="w-full border rounded-lg px-3 py-1.5"/></div>
+      <div><label class="text-xs text-slate-600">Tên phòng</label><input id="f_name" type="text" value="${item.name}" class="w-full border rounded-lg px-3 py-1.5"/></div>
     </div>
     <div class="grid grid-cols-2 gap-2">
       <div><label class="text-xs text-slate-600">Loại phòng</label>
@@ -918,7 +992,7 @@ function openRoomModal(idx = null) {
           <option value="4" ${item.type===4?'selected':''}>Sân bãi / Thể chất</option>
         </select>
       </div>
-      <div><label class="text-xs text-slate-600">Sức chứa (chỗ)</label><input id="f_cap" type="number" value="${item.student_cap}" class="w-full border rounded-lg px-3 py-1.5"/></div>
+      <div><label class="text-xs text-slate-600">Sức chứa</label><input id="f_cap" type="number" value="${item.student_cap}" class="w-full border rounded-lg px-3 py-1.5"/></div>
     </div>
     ${buildMaskPickerHTML(item.unavailable_period_mask)}
   `, () => {
@@ -935,10 +1009,10 @@ function openRoomModal(idx = null) {
 
 function openTeacherModal(idx = null) {
   const item = idx !== null ? state.teachers[idx] : { id: state.teachers.length + 1, name: "", max_period_per_day: 2, unavailable_period_mask: 0 };
-  openModal(idx !== null ? "Sửa thông tin giảng viên" : "Thêm giảng viên mới", `
+  openModal(idx !== null ? "Sửa giảng viên" : "Thêm giảng viên", `
     <div class="grid grid-cols-2 gap-2">
       <div><label class="text-xs text-slate-600">Mã số</label><input id="f_id" type="number" value="${item.id}" class="w-full border rounded-lg px-3 py-1.5"/></div>
-      <div><label class="text-xs text-slate-600">Số ca dạy tối đa / ngày</label><input id="f_max" type="number" value="${item.max_period_per_day}" class="w-full border rounded-lg px-3 py-1.5"/></div>
+      <div><label class="text-xs text-slate-600">Số ca tối đa / ngày (0 = không giới hạn)</label><input id="f_max" type="number" value="${item.max_period_per_day}" class="w-full border rounded-lg px-3 py-1.5"/></div>
     </div>
     <div><label class="text-xs text-slate-600">Họ và tên giảng viên</label><input id="f_name" type="text" value="${item.name}" class="w-full border rounded-lg px-3 py-1.5"/></div>
     ${buildMaskPickerHTML(item.unavailable_period_mask)}
@@ -946,7 +1020,7 @@ function openTeacherModal(idx = null) {
     const obj = {
       id: parseInt(document.getElementById("f_id").value, 10) || (state.teachers.length + 1),
       name: (document.getElementById("f_name").value || "").trim() || `Giảng viên ${state.teachers.length + 1}`,
-      max_period_per_day: parseInt(document.getElementById("f_max").value, 10) || 2,
+      max_period_per_day: parseInt(document.getElementById("f_max").value, 10) || 0,
       unavailable_period_mask: readMaskFromPicker()
     };
     if (idx !== null) state.teachers[idx] = obj; else state.teachers.push(obj);
@@ -964,7 +1038,7 @@ function openCourseModal(idx = null) {
     </label>
   `).join("");
 
-  openModal(idx !== null ? "Sửa thông tin môn học" : "Thêm môn học mới", `
+  openModal(idx !== null ? "Sửa môn học" : "Thêm môn học", `
     <div class="grid grid-cols-2 gap-2">
       <div><label class="text-xs text-slate-600">Mã số</label><input id="f_id" type="number" value="${item.id}" class="w-full border rounded-lg px-3 py-1.5"/></div>
       <div><label class="text-xs text-slate-600">Tên / Mã môn học</label><input id="f_name" type="text" value="${item.name}" class="w-full border rounded-lg px-3 py-1.5"/></div>
@@ -975,10 +1049,11 @@ function openCourseModal(idx = null) {
         <select id="f_rtype" class="w-full border rounded-lg px-3 py-1.5">
           <option value="1" ${item.required_room_mask===1?'selected':''}>Lý thuyết</option>
           <option value="2" ${item.required_room_mask===2?'selected':''}>Thực hành / Máy</option>
+          <option value="3" ${item.required_room_mask===3?'selected':''}>Lý thuyết hoặc Máy</option>
           <option value="4" ${item.required_room_mask===4?'selected':''}>Sân bãi / Thể chất</option>
         </select>
       </div>
-      <div><label class="text-xs text-slate-600">Số lượng sinh viên</label><input id="f_snum" type="number" value="${item.student_num}" class="w-full border rounded-lg px-3 py-1.5"/></div>
+      <div><label class="text-xs text-slate-600">Số sinh viên</label><input id="f_snum" type="number" value="${item.student_num}" class="w-full border rounded-lg px-3 py-1.5"/></div>
     </div>
     <div><label class="block text-xs text-slate-600 mb-1">Đặc điểm môn học</label>${flagsHTML}</div>
   `, () => {
@@ -991,7 +1066,7 @@ function openCourseModal(idx = null) {
       required_room_mask: parseInt(document.getElementById("f_rtype").value, 10),
       student_num: parseInt(document.getElementById("f_snum").value, 10) || 40,
       flags: flags || 1,
-      unavailable_period_mask: 0
+      unavailable_period_mask: item.unavailable_period_mask || 0
     };
     if (idx !== null) state.courses[idx] = obj; else state.courses.push(obj);
   });
@@ -1000,7 +1075,7 @@ function openCourseModal(idx = null) {
 function openCohortModal(idx = null) {
   const item = idx !== null ? state.cohorts[idx] : { id: state.cohorts.length + 1, name: "", student_num: 45, course_list: [] };
   const courseCheckboxes = state.courses.length === 0
-    ? `<div class="text-xs text-slate-400 p-2">Hãy thêm môn học trước ở mục "Môn học".</div>`
+    ? `<div class="text-xs text-slate-400 p-2">Hãy thêm môn học trước ở tab "Môn học".</div>`
     : state.courses.map((c, i) => `
       <label class="flex items-center gap-2 p-1.5 border rounded hover:bg-slate-50">
         <input type="checkbox" class="f_clist" value="${i}" ${item.course_list.includes(i) ? 'checked' : ''}/>
@@ -1008,13 +1083,13 @@ function openCohortModal(idx = null) {
       </label>
     `).join("");
 
-  openModal(idx !== null ? "Sửa thông tin lớp học" : "Thêm lớp học mới", `
+  openModal(idx !== null ? "Sửa lớp học" : "Thêm lớp học", `
     <div class="grid grid-cols-2 gap-2">
       <div><label class="text-xs text-slate-600">Mã số</label><input id="f_id" type="number" value="${item.id}" class="w-full border rounded-lg px-3 py-1.5"/></div>
-      <div><label class="text-xs text-slate-600">Tên lớp (VD: K68-CN1)</label><input id="f_name" type="text" value="${item.name}" class="w-full border rounded-lg px-3 py-1.5"/></div>
+      <div><label class="text-xs text-slate-600">Tên lớp</label><input id="f_name" type="text" value="${item.name}" class="w-full border rounded-lg px-3 py-1.5"/></div>
     </div>
     <div><label class="text-xs text-slate-600">Sĩ số lớp</label><input id="f_snum" type="number" value="${item.student_num}" class="w-full border rounded-lg px-3 py-1.5"/></div>
-    <div><label class="block text-xs text-slate-600 mb-1">Chọn các môn học của lớp:</label>
+    <div><label class="block text-xs text-slate-600 mb-1">Chọn môn học của lớp:</label>
       <div class="max-h-48 overflow-y-auto space-y-1">${courseCheckboxes}</div>
     </div>
   `, () => {
@@ -1030,11 +1105,21 @@ function openCohortModal(idx = null) {
 }
 
 function exportJSON() {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const dataToSave = {
+    dataset_name: state.dataset_name,
+    config: state.config,
+    rooms: state.rooms,
+    teachers: state.teachers,
+    courses: state.courses,
+    cohorts: state.cohorts
+  };
+  const safeName = (state.dataset_name || "uetxl_data").replace(/[^a-zA-Z0-9_-]+/g, "_");
+  const blob = new Blob([JSON.stringify(dataToSave, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "thoi_khoa_bieu_data.json";
+  a.download = `${safeName}.json`;
   a.click();
+  showStatus(`Đã tải xuống file JSON "${safeName}.json".`, "success");
 }
 
 function importJSON(e) {
@@ -1044,13 +1129,22 @@ function importJSON(e) {
   reader.onload = ev => {
     try {
       const parsed = JSON.parse(ev.target.result);
-      state = { ...state, ...parsed };
-      document.getElementById("datasetNameInput").value = state.dataset_name || "Dữ liệu từ file";
+      state.file_name = file.name;
+      state.dataset_name = parsed.dataset_name || parsed.name || file.name.replace(/\.json$/i, "");
+      state.config = { ...getDefaultConfig(), ...(parsed.config || {}) };
+      state.rooms = Array.isArray(parsed.rooms) ? parsed.rooms : [];
+      state.teachers = Array.isArray(parsed.teachers) ? parsed.teachers : [];
+      state.courses = Array.isArray(parsed.courses) ? parsed.courses : [];
+      state.cohorts = Array.isArray(parsed.cohorts) ? parsed.cohorts : [];
+      state.timetable = null;
+      document.getElementById("datasetNameInput").value = state.dataset_name;
+      updateFileLabel();
       refreshAll();
-      showStatus("Đã mở dữ liệu từ file JSON thành công.", "success");
+      showStatus(`Đã đọc file "${file.name}" (${state.courses.length} môn, ${state.cohorts.length} lớp, ${state.teachers.length} GV). Bấm '▶ Chạy Xếp Lịch' để xếp lịch.`, "success");
     } catch {
-      showStatus("File JSON không đúng định dạng.", "error");
+      showStatus("File JSON không hợp lệ hoặc bị lỗi cú pháp.", "error");
     }
+    e.target.value = "";
   };
   reader.readAsText(file);
 }
@@ -1072,7 +1166,8 @@ function exportCSV() {
 }
 
 loadSampleData();
-refreshMongoLists();
+checkBackendHealth();
+loadHistory();
 </script>
 </body>
 </html>

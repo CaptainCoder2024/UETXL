@@ -1,323 +1,276 @@
-from datetime import datetime, timezone
 import json
 import os
-import platform
 import subprocess
-from http.server import HTTPServer, BaseHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs
+import sys
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from bson import ObjectId
-from bson.errors import InvalidId
-from pymongo import MongoClient, DESCENDING
-from pymongo.errors import PyMongoError
-
-BACKEND_PORT = int(os.environ.get("BACKEND_PORT", "8001"))
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-OUT_NAME = "bridge.exe" if platform.system() == "Windows" else "bridge.out"
-OUT_FILE = os.path.join(BASE_DIR, OUT_NAME)
-SRC_NAME = "bridge.c"
-
-MONGO_URI = os.environ.get("MONGODB_URI", "mongodb://127.0.0.1:27017")
-MONGO_DB_NAME = os.environ.get("MONGODB_DB", "uetxl_db")
-
-_client = None
-_db = None
+BRIDGE_C = os.path.join(BASE_DIR, "bridge.c")
+BRIDGE_EXE = os.path.join(BASE_DIR, "bridge.exe")
+HISTORY_FILE = os.path.join(BASE_DIR, "timetable_history.json")
+BACKEND_PORT = int(os.environ.get("BACKEND_PORT", "8001"))
 
 
-def get_db():
-    global _client, _db
-    if _db is None:
-        _client = MongoClient(MONGO_URI, serverSelectionTimeoutMS=3000)
-        _client.admin.command("ping")
-        _db = _client[MONGO_DB_NAME]
-    return _db
-
-
-def now_iso():
-    return datetime.now(timezone.utc).isoformat()
-
-
-def serialize_doc(doc):
-    if doc is None:
-        return None
-    out = {}
-    for k, v in doc.items():
-        if k == "_id":
-            out["id"] = str(v)
-        elif isinstance(v, ObjectId):
-            out[k] = str(v)
-        else:
-            out[k] = v
-    return out
-
-
-def compile_c():
-    cmd = ["gcc", "-O2", SRC_NAME, "-o", OUT_NAME]
+def load_history():
+    if not os.path.exists(HISTORY_FILE):
+        return []
     try:
-        res = subprocess.run(
-            cmd,
-            cwd=BASE_DIR,
+        with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def save_history(items):
+    with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+        json.dump(items[:50], f, ensure_ascii=False, indent=2)
+
+
+def compile_bridge():
+    if not os.path.exists(BRIDGE_C):
+        return False, f"Không tìm thấy {BRIDGE_C}"
+    cmd = ["gcc", "-O2", "-std=c11", BRIDGE_C, "-o", BRIDGE_EXE]
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        err = (proc.stderr or "") + "\n" + (proc.stdout or "")
+        return False, err.strip()
+    return True, "OK"
+
+
+def ensure_bridge():
+    if not os.path.exists(BRIDGE_EXE):
+        return compile_bridge()
+    if os.path.getmtime(BRIDGE_C) > os.path.getmtime(BRIDGE_EXE):
+        return compile_bridge()
+    return True, "OK"
+
+
+def build_solver_input(payload):
+    cfg = payload.get("config") or {}
+    rooms = payload.get("rooms") or []
+    teachers = payload.get("teachers") or []
+    courses = payload.get("courses") or []
+    cohorts = payload.get("cohorts") or []
+
+    important_periods = cfg.get("important_periods")
+    if not isinstance(important_periods, list):
+        important_periods = []
+
+    return {
+        "room_num": len(rooms),
+        "teacher_num": len(teachers),
+        "course_num": len(courses),
+        "cohort_num": len(cohorts),
+        "period_per_day": int(cfg.get("period_per_day", 4)),
+        "day_num": int(cfg.get("day_num", 6)),
+        "important_periods": important_periods,
+        "penalty_teacher_on_same_period": int(
+            cfg.get("penalty_teacher_on_same_period", cfg.get("teacher_same_period_penalty", 1000000000))
+        ),
+        "penalty_teacher_on_unavailable": int(
+            cfg.get("penalty_teacher_on_unavailable", cfg.get("teacher_unavailable_penalty", 1000000000))
+        ),
+        "penalty_teacher_over_max_daily": int(cfg.get("penalty_teacher_over_max_daily", 1000000000)),
+        "penalty_room_on_same_period": int(
+            cfg.get("penalty_room_on_same_period", cfg.get("room_same_period_penalty", 1000000000))
+        ),
+        "penalty_room_on_unavailable": int(
+            cfg.get("penalty_room_on_unavailable", cfg.get("room_unavailable_penalty", 1000000000))
+        ),
+        "penalty_room_over_capacity": int(cfg.get("penalty_room_over_capacity", 1000000000)),
+        "penalty_course_at_wrong_room": int(
+            cfg.get("penalty_course_at_wrong_room", cfg.get("course_wrong_room_penalty", 1000000000))
+        ),
+        "penalty_course_on_unavailable": int(cfg.get("penalty_course_on_unavailable", 1000000000)),
+        "penalty_cohort_courses_on_same_period": int(
+            cfg.get("penalty_cohort_courses_on_same_period", 1000000000)
+        ),
+        "penalty_important_course_out_important_period": int(
+            cfg.get("penalty_important_course_out_important_period", 10)
+        ),
+        "penalty_normal_course_out_important_period": int(
+            cfg.get("penalty_normal_course_out_important_period", 0)
+        ),
+        "penalty_elective_in_important_period": int(cfg.get("penalty_elective_in_important_period", 2)),
+        "penalty_cohort_large_idle_gap_in_day": int(cfg.get("penalty_cohort_large_idle_gap_in_day", 5)),
+        "penalty_cohort_large_continuous_period_in_day": int(
+            cfg.get("penalty_cohort_large_continuous_period_in_day", 5)
+        ),
+        "penalty_teacher_large_idle_gap_in_day": int(cfg.get("penalty_teacher_large_idle_gap_in_day", 5)),
+        "penalty_teacher_large_continuous_period_in_day": int(
+            cfg.get("penalty_teacher_large_continuous_period_in_day", 5)
+        ),
+        "solver_max_iter_num": int(cfg.get("solver_max_iter_num", 1000)),
+        "solver_tabu_tenure": int(cfg.get("solver_tabu_tenure", 36)),
+        "solver_seed": int(cfg.get("solver_seed", 67)),
+        "solver_large_gap_period_num": int(cfg.get("solver_large_gap_period_num", 2)),
+        "solver_large_continuous_period_num": int(cfg.get("solver_large_continuous_period_num", 3)),
+        "rooms": rooms,
+        "teachers": teachers,
+        "courses": courses,
+        "cohorts": cohorts,
+    }
+
+
+def run_bridge_solver(payload):
+    ok, msg = ensure_bridge()
+    if not ok:
+        return None, f"Lỗi biên dịch C:\n{msg}"
+
+    solver_input = build_solver_input(payload)
+    try:
+        proc = subprocess.run(
+            [BRIDGE_EXE],
+            input=json.dumps(solver_input),
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
+            timeout=60,
         )
-        return res.returncode == 0, res.stderr
-    except FileNotFoundError:
-        return False, "Không tìm thấy 'gcc'. Hãy cài MinGW / MSYS2 và thêm thư mục bin vào PATH."
+    except subprocess.TimeoutExpired:
+        return None, "Thuật toán xếp lịch chạy quá thời gian giới hạn (60s)."
+    except Exception as e:
+        return None, f"Không thể thực thi bộ xếp lịch: {e}"
 
-
-def run_solver_binary(payload_dict):
-    if not os.path.exists(OUT_FILE):
-        ok, err = compile_c()
-        if not ok:
-            raise RuntimeError(f"Lỗi biên dịch C:\n{err}")
-
-    body = json.dumps(payload_dict, ensure_ascii=False)
-    proc = subprocess.run(
-        [OUT_FILE],
-        cwd=BASE_DIR,
-        input=body,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=15,
-    )
     if proc.returncode != 0:
-        raise RuntimeError(f"Chương trình C thoát với mã {proc.returncode}:\n{proc.stderr}")
+        err = (proc.stderr or "").strip() or (proc.stdout or "").strip() or "Lỗi không xác định khi chạy xếp lịch."
+        return None, err
 
-    data = json.loads(proc.stdout)
-    data["logs"] = proc.stderr
-    return data
+    raw_out = (proc.stdout or "").strip()
+    start = raw_out.find("{")
+    end = raw_out.rfind("}")
+    if start == -1 or end == -1:
+        return None, f"Kết quả đầu ra không hợp lệ:\n{raw_out}"
+
+    try:
+        parsed = json.loads(raw_out[start : end + 1])
+    except Exception as e:
+        return None, f"Lỗi đọc JSON kết quả: {e}\nOutput: {raw_out}"
+
+    entries = parsed.get("entries") or []
+    penalty = parsed.get("penalty", 0)
+    return {"penalty": penalty, "entries": entries}, None
 
 
-class BackendAPIHandler(BaseHTTPRequestHandler):
-    def _set_cors_headers(self):
+class APIHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, format, *args):
+        return
+
+    def _set_cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
 
-    def do_OPTIONS(self):
-        self.send_response(204)
-        self._set_cors_headers()
-        self.end_headers()
-
-    def _read_json_body(self):
-        content_len = int(self.headers.get("Content-Length", 0))
-        if content_len <= 0:
-            return {}
-        raw = self.rfile.read(content_len).decode("utf-8", errors="replace")
-        return json.loads(raw)
-
-    def _send_json(self, obj, status=200):
-        raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self._set_cors_headers()
+    def _send_json(self, status_code, body_obj):
+        raw = json.dumps(body_obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(status_code)
+        self._set_cors()
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
 
+    def _read_json_body(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        if length <= 0:
+            return {}
+        raw = self.rfile.read(length).decode("utf-8", errors="replace")
+        return json.loads(raw)
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._set_cors()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_GET(self):
-        parsed = urlparse(self.path)
-        path = parsed.path
-
+        path = self.path.split("?", 1)[0]
         if path == "/api/health":
-            try:
-                get_db()
-                self._send_json({"ok": True, "service": "uetxl-backend", "mongo": "connected", "db": MONGO_DB_NAME})
-            except PyMongoError as e:
-                self._send_json({"ok": False, "service": "uetxl-backend", "mongo": "disconnected", "error": str(e)}, status=503)
-            return
-
-        if path == "/api/datasets":
-            try:
-                docs = get_db().datasets.find().sort("updated_at", DESCENDING)
-                self._send_json({"items": [serialize_doc(d) for d in docs]})
-            except PyMongoError as e:
-                self._send_json({"error": f"Lỗi MongoDB: {e}"}, status=500)
-            return
-
-        if path.startswith("/api/datasets/"):
-            doc_id = path.split("/api/datasets/", 1)[1].strip("/")
-            try:
-                oid = ObjectId(doc_id)
-                doc = get_db().datasets.find_one({"_id": oid})
-                if not doc:
-                    self._send_json({"error": "Không tìm thấy bộ dữ liệu"}, status=404)
-                    return
-                self._send_json(serialize_doc(doc))
-            except InvalidId:
-                self._send_json({"error": "ID không hợp lệ"}, status=400)
-            except PyMongoError as e:
-                self._send_json({"error": f"Lỗi MongoDB: {e}"}, status=500)
-            return
-
-        if path == "/api/timetables":
-            qs = parse_qs(parsed.query)
-            dataset_id = qs.get("dataset_id", [None])[0]
-            query = {"dataset_id": dataset_id} if dataset_id else {}
-            try:
-                docs = get_db().timetables.find(query).sort("created_at", DESCENDING).limit(30)
-                self._send_json({"items": [serialize_doc(d) for d in docs]})
-            except PyMongoError as e:
-                self._send_json({"error": f"Lỗi MongoDB: {e}"}, status=500)
-            return
-
-        self._send_json({"error": "Endpoint không tồn tại"}, status=404)
+            self._send_json(200, {"ok": True, "mode": "json-only"})
+        elif path == "/api/history":
+            self._send_json(200, {"items": load_history()})
+        else:
+            self._send_json(404, {"error": "Endpoint không tồn tại."})
 
     def do_POST(self):
-        parsed = urlparse(self.path)
-        path = parsed.path
-
-        if path == "/api/compile":
-            ok, err = compile_c()
-            self._send_json({"ok": ok, "error": err})
+        path = self.path.split("?", 1)[0]
+        try:
+            body = self._read_json_body()
+        except Exception as e:
+            self._send_json(400, {"error": f"Dữ liệu gửi lên không phải JSON hợp lệ: {e}"})
             return
 
-        if path == "/api/datasets":
-            try:
-                body = self._read_json_body()
-                doc = {
-                    "name": (body.get("name") or "Bộ dữ liệu mới").strip(),
-                    "description": (body.get("description") or "").strip(),
-                    "config": body.get("config", {}),
-                    "rooms": body.get("rooms", []),
-                    "teachers": body.get("teachers", []),
-                    "courses": body.get("courses", []),
-                    "cohorts": body.get("cohorts", []),
-                    "created_at": now_iso(),
-                    "updated_at": now_iso(),
-                }
-                res = get_db().datasets.insert_one(doc)
-                doc["_id"] = res.inserted_id
-                self._send_json(serialize_doc(doc), status=201)
-            except PyMongoError as e:
-                self._send_json({"error": f"Lỗi MongoDB: {e}"}, status=500)
-            except Exception as e:
-                self._send_json({"error": str(e)}, status=400)
+        if path == "/api/compile":
+            ok, msg = compile_bridge()
+            if ok:
+                self._send_json(200, {"ok": True})
+            else:
+                self._send_json(400, {"ok": False, "error": msg})
             return
 
         if path == "/api/solve":
-            try:
-                body = self._read_json_body()
-                solver_input = {
-                    "room_num": len(body.get("rooms", [])),
-                    "teacher_num": len(body.get("teachers", [])),
-                    "course_num": len(body.get("courses", [])),
-                    "cohort_num": len(body.get("cohorts", [])),
-                    **(body.get("config") or {}),
-                    "rooms": body.get("rooms", []),
-                    "teachers": body.get("teachers", []),
-                    "courses": body.get("courses", []),
-                    "cohorts": body.get("cohorts", []),
-                }
-                result = run_solver_binary(solver_input)
+            result, err = run_bridge_solver(body)
+            if err:
+                self._send_json(400, {"error": err})
+                return
 
-                saved_id = None
-                mongo_warning = None
-                try:
-                    tt_doc = {
-                        "dataset_id": body.get("dataset_id"),
-                        "dataset_name": body.get("dataset_name") or "Chưa lưu bộ dữ liệu",
-                        "penalty": result.get("penalty", 0),
-                        "entries": result.get("entries", []),
-                        "logs": result.get("logs", ""),
-                        "config": body.get("config", {}),
-                        "created_at": now_iso(),
-                    }
-                    ins = get_db().timetables.insert_one(tt_doc)
-                    saved_id = str(ins.inserted_id)
-                except PyMongoError as me:
-                    mongo_warning = f"Chưa lưu lịch sử vào MongoDB: {me}"
+            record = {
+                "id": datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f"),
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "dataset_name": body.get("dataset_name") or "Dữ liệu JSON",
+                "penalty": result["penalty"],
+                "entries": result["entries"],
+                "config": body.get("config") or {},
+            }
+            history = load_history()
+            history.insert(0, record)
+            save_history(history)
 
-                result["timetable_id"] = saved_id
-                if mongo_warning:
-                    result["mongo_warning"] = mongo_warning
-                self._send_json(result)
-            except Exception as e:
-                self._send_json({"error": str(e)}, status=500)
+            self._send_json(200, {
+                "id": record["id"],
+                "penalty": result["penalty"],
+                "entries": result["entries"],
+            })
             return
 
-        self._send_json({"error": "Endpoint không tồn tại"}, status=404)
-
-    def do_PUT(self):
-        parsed = urlparse(self.path)
-        path = parsed.path
-        if path.startswith("/api/datasets/"):
-            doc_id = path.split("/api/datasets/", 1)[1].strip("/")
-            try:
-                oid = ObjectId(doc_id)
-                body = self._read_json_body()
-                update_fields = {"updated_at": now_iso()}
-                for field in ("name", "description", "config", "rooms", "teachers", "courses", "cohorts"):
-                    if field in body:
-                        update_fields[field] = body[field]
-
-                res = get_db().datasets.update_one({"_id": oid}, {"$set": update_fields})
-                if res.matched_count == 0:
-                    self._send_json({"error": "Không tìm thấy bộ dữ liệu"}, status=404)
-                    return
-                updated = get_db().datasets.find_one({"_id": oid})
-                self._send_json(serialize_doc(updated))
-            except InvalidId:
-                self._send_json({"error": "ID không hợp lệ"}, status=400)
-            except PyMongoError as e:
-                self._send_json({"error": f"Lỗi MongoDB: {e}"}, status=500)
-            return
-        self._send_json({"error": "Endpoint không tồn tại"}, status=404)
+        self._send_json(404, {"error": "Endpoint không tồn tại."})
 
     def do_DELETE(self):
-        parsed = urlparse(self.path)
-        path = parsed.path
-        if path.startswith("/api/datasets/"):
-            doc_id = path.split("/api/datasets/", 1)[1].strip("/")
-            try:
-                oid = ObjectId(doc_id)
-                res = get_db().datasets.delete_one({"_id": oid})
-                if res.deleted_count == 0:
-                    self._send_json({"error": "Không tìm thấy bộ dữ liệu"}, status=404)
-                    return
-                self._send_json({"deleted": True, "id": doc_id})
-            except InvalidId:
-                self._send_json({"error": "ID không hợp lệ"}, status=400)
-            except PyMongoError as e:
-                self._send_json({"error": f"Lỗi MongoDB: {e}"}, status=500)
+        path = self.path.split("?", 1)[0]
+        if path == "/api/history":
+            save_history([])
+            self._send_json(200, {"ok": True})
             return
-
-        if path.startswith("/api/timetables/"):
-            doc_id = path.split("/api/timetables/", 1)[1].strip("/")
-            try:
-                oid = ObjectId(doc_id)
-                res = get_db().timetables.delete_one({"_id": oid})
-                if res.deleted_count == 0:
-                    self._send_json({"error": "Không tìm thấy bản ghi thời khóa biểu"}, status=404)
-                    return
-                self._send_json({"deleted": True, "id": doc_id})
-            except InvalidId:
-                self._send_json({"error": "ID không hợp lệ"}, status=400)
-            except PyMongoError as e:
-                self._send_json({"error": f"Lỗi MongoDB: {e}"}, status=500)
+        if path.startswith("/api/history/"):
+            item_id = path.split("/api/history/", 1)[1]
+            history = [h for h in load_history() if h.get("id") != item_id]
+            save_history(history)
+            self._send_json(200, {"ok": True})
             return
+        self._send_json(404, {"error": "Endpoint không tồn tại."})
 
-        self._send_json({"error": "Endpoint không tồn tại"}, status=404)
 
-    def log_message(self, format, *args):
+def main():
+    ok, msg = ensure_bridge()
+    if ok:
+        print("Biên dịch bridge.exe thành công.")
+    else:
+        print(f"Cảnh báo biên dịch: {msg}", file=sys.stderr)
+
+    server = ThreadingHTTPServer(("127.0.0.1", BACKEND_PORT), APIHandler)
+    print(f"Chế độ: Chỉ dùng file JSON | Backend API chạy tại: http://127.0.0.1:{BACKEND_PORT}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
         pass
+    finally:
+        server.server_close()
 
 
 if __name__ == "__main__":
-    print("Đang biên dịch bridge.c + uetxl.h...")
-    ok, err = compile_c()
-    if ok:
-        print(f"Biên dịch thành công -> {OUT_FILE}")
-    else:
-        print(f"Cảnh báo biên dịch:\n{err}")
-
-    print(f"MongoDB URI: {MONGO_URI} | DB: {MONGO_DB_NAME}")
-    print(f"Backend API đang chạy tại: http://127.0.0.1:{BACKEND_PORT}")
-    try:
-        HTTPServer(("127.0.0.1", BACKEND_PORT), BackendAPIHandler).serve_forever()
-    except KeyboardInterrupt:
-        print("\nĐã dừng backend.")
+    main()

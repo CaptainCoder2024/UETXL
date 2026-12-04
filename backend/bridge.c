@@ -8,14 +8,12 @@
 #define DUP2 _dup2
 #define CLOSE _close
 #define FILENO _fileno
-#define NULL_DEVICE "NUL"
 #else
 #include <unistd.h>
 #define DUP dup
 #define DUP2 dup2
 #define CLOSE close
 #define FILENO fileno
-#define NULL_DEVICE "/dev/null"
 #endif
 
 #define UETXL_IMPLEMENTATION
@@ -50,7 +48,10 @@ static i64 json_get_i64(const char *src, const char *key, i64 def_val) {
     if (!p) return def_val;
     p = strchr(p + strlen(pattern), ':');
     if (!p) return def_val;
-    return strtoll(p + 1, NULL, 10);
+    p++;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+    if (*p == '\0') return def_val;
+    return strtoll(p, NULL, 10);
 }
 
 static u64 json_get_u64(const char *src, const char *key, u64 def_val) {
@@ -60,7 +61,10 @@ static u64 json_get_u64(const char *src, const char *key, u64 def_val) {
     if (!p) return def_val;
     p = strchr(p + strlen(pattern), ':');
     if (!p) return def_val;
-    return strtoull(p + 1, NULL, 10);
+    p++;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+    if (*p == '\0') return def_val;
+    return strtoull(p, NULL, 10);
 }
 
 static void json_get_str(const char *src, const char *key, char *out, size_t max_len) {
@@ -112,24 +116,106 @@ static const char *next_object(const char *cursor, char *obj_buf, size_t max_len
     return NULL;
 }
 
+static i32 parse_int_array(const char *src, const char *key, i32 *out, i32 max_items) {
+    i32 count = 0;
+    const char *arr = find_array_start(src, key);
+    if (!arr) return 0;
+    arr++;
+    while (*arr && *arr != ']' && count < max_items) {
+        if ((*arr >= '0' && *arr <= '9') || *arr == '-') {
+            out[count++] = (i32)strtol(arr, (char **)&arr, 10);
+        } else {
+            arr++;
+        }
+    }
+    return count;
+}
+
 int main(void) {
+    // Lưu stdout gốc để dành in JSON ở cuối, còn printf trong lúc chạy sẽ ra console (stderr)
+    fflush(stdout);
+    fflush(stderr);
+    int real_stdout_fd = DUP(FILENO(stdout));
+    if (real_stdout_fd >= 0) {
+        DUP2(FILENO(stderr), FILENO(stdout));
+    }
+    setvbuf(stdout, NULL, _IONBF, 0);
+    setvbuf(stderr, NULL, _IONBF, 0);
+
     char *json = read_all_stdin();
     if (!json || strlen(json) == 0) {
-        fprintf(stderr, "Empty input\n");
+        fprintf(stderr, "Empty JSON input\n");
         free(json);
+        if (real_stdout_fd >= 0) CLOSE(real_stdout_fd);
         return 1;
     }
 
-    UETXL_Desc desc = {
-        .room_num       = (i32)json_get_i64(json, "room_num", 0),
-        .teacher_num    = (i32)json_get_i64(json, "teacher_num", 0),
-        .course_num     = (i32)json_get_i64(json, "course_num", 0),
-        .cohort_num     = (i32)json_get_i64(json, "cohort_num", 0),
-        .period_per_day = (i32)json_get_i64(json, "period_per_day", 4),
-        .day_num        = (i32)json_get_i64(json, "day_num", 6),
-    };
+    i32 room_num       = (i32)json_get_i64(json, "room_num", 0);
+    i32 teacher_num    = (i32)json_get_i64(json, "teacher_num", 0);
+    i32 course_num     = (i32)json_get_i64(json, "course_num", 0);
+    i32 cohort_num     = (i32)json_get_i64(json, "cohort_num", 0);
+    i32 period_per_day = (i32)json_get_i64(json, "period_per_day", 4);
+    i32 day_num        = (i32)json_get_i64(json, "day_num", 6);
+
+    if (room_num <= 0 || teacher_num <= 0 || course_num <= 0 || cohort_num <= 0) {
+        fprintf(stderr, "Invalid counts: room_num, teacher_num, course_num, cohort_num must all be > 0\n");
+        free(json);
+        if (real_stdout_fd >= 0) CLOSE(real_stdout_fd);
+        return 1;
+    }
+
+    UETXL_Desc desc = {0};
+    uetxl_set_desc_with_default_params(&desc);
+
+    desc.room_num       = room_num;
+    desc.teacher_num    = teacher_num;
+    desc.course_num     = course_num;
+    desc.cohort_num     = cohort_num;
+    desc.period_per_day = period_per_day > 0 ? period_per_day : 4;
+    desc.day_num        = day_num > 0 ? day_num : 6;
+
+    // Đọc các cấu hình penalty nếu có truyền trong input
+    desc.penalty_teacher_on_same_period        = json_get_u64(json, "penalty_teacher_on_same_period", desc.penalty_teacher_on_same_period);
+    desc.penalty_teacher_on_unavailable        = json_get_u64(json, "penalty_teacher_on_unavailable", desc.penalty_teacher_on_unavailable);
+    desc.penalty_teacher_over_max_daily        = json_get_u64(json, "penalty_teacher_over_max_daily", desc.penalty_teacher_over_max_daily);
+    desc.penalty_room_on_same_period           = json_get_u64(json, "penalty_room_on_same_period", desc.penalty_room_on_same_period);
+    desc.penalty_room_on_unavailable           = json_get_u64(json, "penalty_room_on_unavailable", desc.penalty_room_on_unavailable);
+    desc.penalty_room_over_capacity            = json_get_u64(json, "penalty_room_over_capacity", desc.penalty_room_over_capacity);
+    desc.penalty_course_at_wrong_room          = json_get_u64(json, "penalty_course_at_wrong_room", desc.penalty_course_at_wrong_room);
+    desc.penalty_course_on_unavailable         = json_get_u64(json, "penalty_course_on_unavailable", desc.penalty_course_on_unavailable);
+    desc.penalty_cohort_courses_on_same_period = json_get_u64(json, "penalty_cohort_courses_on_same_period", desc.penalty_cohort_courses_on_same_period);
+
+    desc.penalty_important_course_out_important_period = json_get_u64(json, "penalty_important_course_out_important_period", desc.penalty_important_course_out_important_period);
+    desc.penalty_normal_course_out_important_period    = json_get_u64(json, "penalty_normal_course_out_important_period", desc.penalty_normal_course_out_important_period);
+    desc.penalty_elective_in_important_period          = json_get_u64(json, "penalty_elective_in_important_period", desc.penalty_elective_in_important_period);
+
+    desc.penalty_cohort_large_idle_gap_in_day           = json_get_u64(json, "penalty_cohort_large_idle_gap_in_day", desc.penalty_cohort_large_idle_gap_in_day);
+    desc.penalty_cohort_large_continuous_period_in_day  = json_get_u64(json, "penalty_cohort_large_continuous_period_in_day", desc.penalty_cohort_large_continuous_period_in_day);
+    desc.penalty_teacher_large_idle_gap_in_day          = json_get_u64(json, "penalty_teacher_large_idle_gap_in_day", desc.penalty_teacher_large_idle_gap_in_day);
+    desc.penalty_teacher_large_continuous_period_in_day = json_get_u64(json, "penalty_teacher_large_continuous_period_in_day", desc.penalty_teacher_large_continuous_period_in_day);
+
+    // Đọc cấu hình solver nếu có truyền trong input
+    i32 max_iter = (i32)json_get_i64(json, "solver_max_iter_num", desc.solver_max_iter_num);
+    i32 tenure   = (i32)json_get_i64(json, "solver_tabu_tenure", desc.solver_tabu_tenure);
+    u64 seed     = json_get_u64(json, "solver_seed", desc.solver_seed);
+    i32 gap_p    = (i32)json_get_i64(json, "solver_large_gap_period_num", desc.solver_large_gap_period_num);
+    i32 cont_p   = (i32)json_get_i64(json, "solver_large_continuous_period_num", desc.solver_large_continuous_period_num);
+
+    if (max_iter > 0) desc.solver_max_iter_num = max_iter;
+    if (tenure >= 0) desc.solver_tabu_tenure = tenure;
+    if (seed > 0) desc.solver_seed = seed;
+    if (gap_p > 0 && gap_p <= desc.period_per_day) desc.solver_large_gap_period_num = gap_p;
+    if (cont_p > 0 && cont_p <= desc.period_per_day) desc.solver_large_continuous_period_num = cont_p;
 
     uetxl_init(desc);
+
+    i32 imp_periods[64];
+    i32 imp_count = parse_int_array(json, "important_periods", imp_periods, 64);
+    for (i32 i = 0; i < imp_count; i++) {
+        if (imp_periods[i] >= 0 && imp_periods[i] < desc.day_num * desc.period_per_day) {
+            uetxl_set_important_period(imp_periods[i]);
+        }
+    }
 
     char obj[4096];
     const char *cur;
@@ -140,7 +226,8 @@ int main(void) {
             RoomDef r = {0};
             r.id = json_get_i64(obj, "id", 0);
             json_get_str(obj, "name", r.name, sizeof(r.name));
-            r.type = (ROOM_TYPE)json_get_i64(obj, "type", ROOM_TYPE_NORMAL);
+            i64 rtype = json_get_i64(obj, "type", ROOM_TYPE_NORMAL);
+            r.type = (ROOM_TYPE)(rtype != 0 ? rtype : ROOM_TYPE_NORMAL);
             r.student_cap = (i32)json_get_i64(obj, "student_cap", 50);
             r.unavailable_period_mask = json_get_u64(obj, "unavailable_period_mask", 0);
             uetxl_add_room(r);
@@ -153,7 +240,7 @@ int main(void) {
             TeacherDef t = {0};
             t.id = json_get_i64(obj, "id", 0);
             json_get_str(obj, "name", t.name, sizeof(t.name));
-            t.max_period_per_day = (i32)json_get_i64(obj, "max_period_per_day", 2);
+            t.max_period_per_day = (i32)json_get_i64(obj, "max_period_per_day", 0);
             t.unavailable_period_mask = json_get_u64(obj, "unavailable_period_mask", 0);
             uetxl_add_teacher(t);
         }
@@ -165,10 +252,12 @@ int main(void) {
             CourseDef c = {0};
             c.id = json_get_i64(obj, "id", 0);
             json_get_str(obj, "name", c.name, sizeof(c.name));
+            c.lecture_idx = (i32)json_get_i64(obj, "lecture_idx", 0);
             c.teacher_idx = (i32)json_get_i64(obj, "teacher_idx", 0);
             c.required_room_mask = json_get_u64(obj, "required_room_mask", ROOM_TYPE_NORMAL);
             c.unavailable_period_mask = json_get_u64(obj, "unavailable_period_mask", 0);
-            c.flags = json_get_u64(obj, "flags", COURSE_FLAG_NORMAL);
+            u64 flags = json_get_u64(obj, "flags", COURSE_FLAG_NORMAL);
+            c.flags = flags != 0 ? flags : COURSE_FLAG_NORMAL;
             c.student_num = (i32)json_get_i64(obj, "student_num", 50);
             uetxl_add_course(c);
         }
@@ -182,49 +271,34 @@ int main(void) {
             json_get_str(obj, "name", ch.name, sizeof(ch.name));
             ch.student_num = (i32)json_get_i64(obj, "student_num", 40);
 
-            i32 clist[256];
-            i32 ccount = 0;
-            const char *arr = find_array_start(obj, "course_list");
-            if (arr) {
-                arr++;
-                while (*arr && *arr != ']') {
-                    if ((*arr >= '0' && *arr <= '9') || *arr == '-') {
-                        clist[ccount++] = (i32)strtol(arr, (char **)&arr, 10);
-                    } else {
-                        arr++;
-                    }
-                }
+            i32 clist[512];
+            i32 ccount = parse_int_array(obj, "course_list", clist, 512);
+            if (ccount <= 0) {
+                fprintf(stderr, "Cohort '%s' must have course_num > 0\n", ch.name);
+                free(json);
+                if (real_stdout_fd >= 0) CLOSE(real_stdout_fd);
+                return 1;
             }
+
             ch.course_num = ccount;
             i32 idx = uetxl_add_cohort(ch);
-            if (ccount > 0) {
-                uetxl_set_cohort_course_list(idx, clist);
-            }
+            uetxl_set_cohort_course_list(idx, clist);
         }
     }
 
-    fflush(stdout);
-    int saved_stdout = DUP(FILENO(stdout));
-    FILE *nul_fp = fopen(NULL_DEVICE, "w");
-    if (nul_fp) {
-        DUP2(FILENO(nul_fp), FILENO(stdout));
-    }
     uetxl_solve();
-    handle_cal_timetable_penalty();
-    fflush(stdout);
-    if (nul_fp) {
-        DUP2(saved_stdout, FILENO(stdout));
-        fclose(nul_fp);
-    }
-    if (saved_stdout >= 0) {
-        CLOSE(saved_stdout);
-    }
-
     Timetable tt = uetxl_get_timetable();
-    f32 penalty = 0.0f;
 
+    // Khôi phục stdout thật để xuất JSON kết quả sạch sẽ
+    fflush(stdout);
+    fflush(stderr);
+    if (real_stdout_fd >= 0) {
+        DUP2(real_stdout_fd, FILENO(stdout));
+        CLOSE(real_stdout_fd);
+    }
+
+    // Output JSON chuẩn cho backend/server.py
     printf("{\n");
-    printf("  \"penalty\": %.2f,\n", penalty);
     printf("  \"entries\": [\n");
     for (i32 i = 0; i < tt.len; i++) {
         TimetableEntry e = tt.list[i];
@@ -235,6 +309,7 @@ int main(void) {
     }
     printf("  ]\n");
     printf("}\n");
+    fflush(stdout);
 
     uetxl_destroy();
     free(json);
